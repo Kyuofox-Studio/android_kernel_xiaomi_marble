@@ -26,7 +26,8 @@
 #include <linux/pinctrl/consumer.h>
 
 #define SPI_NUM_CHIPSELECT	(4)
-#define SPI_XFER_TIMEOUT_MS	(250)
+#define SPI_BUS_LOCK_TIMEOUT_MS	(1500)
+#define SPI_CS_TIMEOUT_MS	(250)
 #define SPI_AUTO_SUSPEND_DELAY	(250)
 #define SPI_XFER_TIMEOUT_OFFSET	(250)
 #define SPI_SLAVE_SYNC_XFER_TIMEOUT_OFFSET	(50)
@@ -1269,7 +1270,7 @@ static int spi_geni_lock_bus(struct spi_controller *spi)
 	dma_async_issue_pending(mas->tx);
 
 	timeout = wait_for_completion_timeout(&mas->tx_cb,
-					msecs_to_jiffies(SPI_XFER_TIMEOUT_MS));
+					msecs_to_jiffies(SPI_BUS_LOCK_TIMEOUT_MS));
 	if (timeout <= 0) {
 		SPI_LOG_ERR(mas->ipc, true, mas->dev,
 		"%s failed\n", __func__);
@@ -1334,7 +1335,7 @@ static void spi_geni_unlock_bus(struct spi_controller *spi)
 	dma_async_issue_pending(mas->tx);
 
 	timeout = wait_for_completion_timeout(&mas->tx_cb,
-					msecs_to_jiffies(SPI_XFER_TIMEOUT_MS));
+					msecs_to_jiffies(SPI_BUS_LOCK_TIMEOUT_MS));
 	if (timeout <= 0) {
 		SPI_LOG_ERR(mas->ipc, true, mas->dev,
 			"%s failed\n", __func__);
@@ -2845,7 +2846,7 @@ static int spi_geni_deassert_cs(struct spi_device *spi)
 	struct spi_geni_master *mas = spi_controller_get_devdata(spi->controller);
 	struct geni_se *se = &mas->spi_rsc;
 	unsigned long time_left;
-	unsigned long cs_timeout = msecs_to_jiffies(SPI_XFER_TIMEOUT_MS);
+	unsigned long cs_timeout = msecs_to_jiffies(SPI_CS_TIMEOUT_MS);
 
 	if (mas->cur_xfer_mode == GENI_GPI_DMA) {
 		dev_info(mas->dev, "set_cs not available for GPI mode\n");
