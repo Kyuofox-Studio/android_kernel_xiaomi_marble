@@ -815,6 +815,10 @@ struct haptics_hw_config {
 	u32			fifo_empty_thresh;
 	u32			over_drive_mv;
 	u32			adc_clk_rate;
+	u32			lra_f0_min;
+	u32			lra_f0_max;
+	u32			lra_f0_default;
+	u16			lra_f0_cal_count;
 	u16			rc_clk_cal_count;
 	enum drv_sig_shape	drv_wf;
 	bool			is_erm;
@@ -1460,6 +1464,17 @@ static int haptics_get_closeloop_lra_period(
 		dev_err(chip->dev, "Can't get close-loop LRA period in rc_clk_cal mode %u\n",
 				rc_clk_cal);
 		return -EINVAL;
+	}
+
+	if (in_boot && config->lra_f0_default) {
+		u32 f0 = config->cl_t_lra_us ? USEC_PER_SEC / config->cl_t_lra_us : 0;
+
+		if (f0 < config->lra_f0_min || f0 > config->lra_f0_max) {
+			dev_info(chip->dev, "Boot LRA frequency %u Hz out of range, using %u Hz\n",
+				 f0, config->lra_f0_default);
+			config->cl_t_lra_us = USEC_PER_SEC / config->lra_f0_default;
+			config->rc_clk_cal_count = config->lra_f0_cal_count;
+		}
 	}
 
 	if ((abs(config->t_lra_us - config->cl_t_lra_us) * 100 / config->t_lra_us) >
@@ -3428,8 +3443,7 @@ static int haptics_upload_effect(struct input_dev *dev,
 		amplitude = tmp / 0x7fff;
 		dev_dbg(chip->dev, "upload constant effect, length = %dms, amplitude = %#x\n",
 				length_ms, amplitude);
-		schedule_delayed_work(&chip->stop_work, msecs_to_jiffies(length_ms));
-		haptics_load_constant_effect(chip, amplitude);
+		rc = haptics_load_constant_effect(chip, amplitude);
 		if (rc < 0) {
 			dev_err(chip->dev, "set direct play failed, rc=%d\n",
 					rc);
@@ -3506,6 +3520,10 @@ static int haptics_upload_effect(struct input_dev *dev,
 			dev_dbg(chip->dev, "boost vreg is enabled\n");
 		}
 	}
+	if (effect->type == FF_CONSTANT)
+		schedule_delayed_work(&chip->stop_work,
+				      msecs_to_jiffies(effect->replay.length));
+
 	return 0;
 
 restore:
@@ -4978,6 +4996,7 @@ static int haptics_parse_lra_dt(struct haptics_chip *chip)
 {
 	struct haptics_hw_config *config = &chip->config;
 	struct device_node *node = chip->dev->of_node;
+	u32 cal_count;
 	int rc;
 
 	rc = of_property_read_u32(node, "qcom,lra-period-us",
@@ -4991,6 +5010,24 @@ static int haptics_parse_lra_dt(struct haptics_chip *chip)
 		dev_err(chip->dev, "qcom,lra-period-us (%d) exceed the max value: %d\n",
 				config->t_lra_us, TLRA_MAX_US);
 		return -EINVAL;
+	}
+
+	if (of_property_present(node, "qcom,lra-f0-min") ||
+	    of_property_present(node, "qcom,lra-f0-max") ||
+	    of_property_present(node, "qcom,lra-f0-default") ||
+	    of_property_present(node, "qcom,lra-f0-cal-count")) {
+		if (of_property_read_u32(node, "qcom,lra-f0-min", &config->lra_f0_min) ||
+		    of_property_read_u32(node, "qcom,lra-f0-max", &config->lra_f0_max) ||
+		    of_property_read_u32(node, "qcom,lra-f0-default", &config->lra_f0_default) ||
+		    of_property_read_u32(node, "qcom,lra-f0-cal-count", &cal_count) ||
+		    config->lra_f0_min < DIV_ROUND_UP(USEC_PER_SEC, TLRA_MAX_US) ||
+		    config->lra_f0_max > USEC_PER_SEC / TLRA_STEP_US ||
+		    config->lra_f0_default < config->lra_f0_min ||
+		    config->lra_f0_default > config->lra_f0_max ||
+		    !cal_count || cal_count > GENMASK(9, 0))
+			return dev_err_probe(chip->dev, -EINVAL, "Invalid LRA boot calibration fallback\n");
+
+		config->lra_f0_cal_count = cal_count;
 	}
 
 	config->drv_wf = WF_SINE;
