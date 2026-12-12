@@ -1,2 +1,60 @@
-def define_techpack_modules(target, msm_target, variant):
-    return
+load("//soc-repo:configs/waipio_defconfig.bzl", "waipio_module_config")
+
+def get_techpack_modules(target_variant):
+    if target_variant not in ["waipio_perf", "waipio_consolidate"]:
+        return []
+
+    modules = [
+        "//vendor/qcom/sm8450-modules/qcom/opensource/mmrm-driver:{}_mmrm_driver".format(target_variant),
+        "//vendor/qcom/sm8450-modules/qcom/opensource/mm-drivers/msm_ext_display:{}_msm_ext_display".format(target_variant),
+        "//vendor/qcom/sm8450-modules/qcom/opensource/audio-kernel:{}_modules".format(target_variant),
+        "//vendor/qcom/sm8450-modules/qcom/opensource/display-drivers:{}_msm_drm".format(target_variant),
+        "//vendor/qcom/sm8450-modules/qcom/opensource/video-driver:{}_video_modules".format(target_variant),
+        "//vendor/qcom/sm8450-modules/qcom/opensource/camera-kernel:{}_camera".format(target_variant),
+        "//vendor/qcom/sm8450-modules/qcom/opensource/synx-kernel:{}_modules".format(target_variant),
+        "//vendor/qcom/sm8450-modules/qcom/opensource/eva-kernel:{}_eva_modules".format(target_variant),
+        "//vendor/qcom/sm8450-modules/qcom/opensource/graphics-kernel:{}_msm_kgsl".format(target_variant),
+        "//vendor/qcom/sm8450-modules/qcom/opensource/dsp-kernel:{}_frpc-adsprpc".format(target_variant),
+        "//vendor/qcom/sm8450-modules/qcom/opensource/dsp-kernel:{}_cdsp-loader".format(target_variant),
+        "//vendor/qcom/sm8450-modules/qcom/opensource/securemsm-kernel:{}_qseecom_dlkm".format(target_variant),
+        "//vendor/qcom/sm8450-modules/qcom/opensource/securemsm-kernel:{}_smcinvoke_dlkm".format(target_variant),
+        "//vendor/qcom/sm8450-modules/qcom/opensource/securemsm-kernel:{}_qce50_dlkm".format(target_variant),
+        "//vendor/qcom/sm8450-modules/qcom/opensource/securemsm-kernel:{}_qcedev-mod_dlkm".format(target_variant),
+        "//vendor/qcom/sm8450-modules/qcom/opensource/wlan/platform:{}_cnss2".format(target_variant),
+        "//vendor/qcom/sm8450-modules/qcom/opensource/wlan/platform:{}_cnss_plat_ipc_qmi_svc".format(target_variant),
+        "//vendor/qcom/sm8450-modules/qcom/opensource/wlan/platform:{}_cnss_nl".format(target_variant),
+        "//vendor/qcom/sm8450-modules/qcom/opensource/wlan/platform:{}_cnss_prealloc".format(target_variant),
+        "//vendor/qcom/sm8450-modules/qcom/opensource/wlan/platform:{}_cnss_utils".format(target_variant),
+        "//vendor/qcom/sm8450-modules/qcom/opensource/wlan/platform:{}_wlan_firmware_service".format(target_variant),
+        "//vendor/qcom/sm8450-modules/qcom/opensource/wlan/qcacld-3.0:{}_qca_cld_qca6490".format(target_variant),
+        "//vendor/qcom/sm8450-modules/qcom/opensource/bt-kernel:{}_btpower".format(target_variant),
+        "//vendor/qcom/sm8450-modules/qcom/opensource/bt-kernel:{}_bt_fm_slim".format(target_variant),
+        "//vendor/qcom/sm8450-modules/qcom/opensource/bt-kernel:{}_radio-i2c-rtc6226-qca".format(target_variant),
+        "//vendor/qcom/sm8450-modules/qcom/opensource/dataipa:{}_gsim".format(target_variant),
+        "//vendor/qcom/sm8450-modules/qcom/opensource/dataipa:{}_ipam".format(target_variant),
+        "//vendor/qcom/sm8450-modules/qcom/opensource/dataipa:{}_ipanetm".format(target_variant),
+        "//vendor/qcom/sm8450-modules/qcom/opensource/datarmnet:{}_rmnet_ctl".format(target_variant),
+        "//vendor/qcom/sm8450-modules/qcom/opensource/datarmnet:{}_rmnet_core".format(target_variant),
+        "//vendor/qcom/sm8450-modules/qcom/opensource/datarmnet-ext/mem:{}_rmnet_mem".format(target_variant),
+        "//vendor/qcom/sm8450-modules/qcom/opensource/datarmnet-ext/offload:{}_offload".format(target_variant),
+        "//vendor/qcom/sm8450-modules/qcom/opensource/datarmnet-ext/perf_tether:{}_perf_tether".format(target_variant),
+        "//vendor/qcom/sm8450-modules/qcom/opensource/datarmnet-ext/perf:{}_perf".format(target_variant),
+        "//vendor/qcom/sm8450-modules/qcom/opensource/datarmnet-ext/shs:{}_shs".format(target_variant),
+        "//vendor/qcom/sm8450-modules/qcom/opensource/datarmnet-ext/wlan:{}_wlan".format(target_variant),
+        "//vendor/qcom/sm8450-modules/qcom/opensource/datarmnet-ext/aps:{}_aps".format(target_variant),
+        "//vendor/qcom/sm8450-modules/qcom/opensource/datarmnet-ext/sch:{}_sch".format(target_variant),
+    ]
+    for option, module in [
+        ("CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE", "xiaomi_touch"),
+        ("CONFIG_TOUCHSCREEN_GOODIX_BRL", "goodix_core"),
+    ]:
+        if waipio_module_config.get(option) == "m":
+            modules.append("//vendor/qcom/sm8450-modules/qcom/opensource/touch-drivers:{}_{}".format(target_variant, module))
+    modules += get_dataipa_test_module(target_variant)
+    return modules
+
+
+def get_dataipa_test_module(target_variant):
+    if target_variant == "waipio_consolidate":
+        return ["//vendor/qcom/sm8450-modules/qcom/opensource/dataipa:{}_ipatestm".format(target_variant)]
+    return []

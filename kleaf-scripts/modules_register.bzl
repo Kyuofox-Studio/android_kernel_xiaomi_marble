@@ -51,7 +51,8 @@ def _generate_ddk_target(
         ddk_config_deps,
         implicit_config_fragment,
         config_path,
-        library_names):
+        library_names,
+        extra_modules):
     native.alias(
         name = "{}_base_kernel".format(target_variant),
         actual = base_kernel,
@@ -154,7 +155,7 @@ def _generate_ddk_target(
 
     kernel_modules_install(
         name = "{}_modules_install".format(target_variant),
-        kernel_modules = [":{}_all_modules".format(target_variant)],
+        kernel_modules = [":{}_all_modules".format(target_variant)] + extra_modules,
         outs = ["modules.dep"],
     )
 
@@ -266,7 +267,8 @@ def create_module_registry():
             ddk_config_deps = None,
             implicit_config_fragment = None,
             config_path = None,
-            library_names = None):
+            library_names = None,
+            extra_modules = []):
         """Define register modules for a target/variant.
 
         Creates the following rules:
@@ -314,6 +316,7 @@ def create_module_registry():
             implicit_config_fragment,
             config_path,
             library_names or {},
+            extra_modules,
         )
 
     return struct(

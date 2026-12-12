@@ -1,5 +1,6 @@
 load("//build/kernel/kleaf:kernel.bzl", "kernel_abi", "kernel_module_group")
 load(":configs/waipio_consolidate.bzl", "waipio_consolidate_config")
+load(":configs/waipio_defconfig.bzl", "waipio_board_config")
 load(":configs/waipio_perf.bzl", "waipio_perf_config")
 load(":configs/waipio_tuivm.bzl", "waipio_tuivm_config")
 load(":configs/waipio_tuivm_debug.bzl", "waipio_tuivm_debug_config")
@@ -13,9 +14,9 @@ target_name = "waipio"
 
 def define_waipio():
     for variant in la_variants:
-        board_kernel_cmdline_extras = []
+        board_kernel_cmdline_extras = ["android_arch_task_struct_size=512"]
         board_bootconfig_extras = []
-        kernel_vendor_cmdline_extras = ["bootconfig"]
+        kernel_vendor_cmdline_extras = ["bootconfig", "android_arch_task_struct_size=512"]
 
         if variant == "consolidate":
             board_bootconfig_extras += ["androidboot.serialconsole=1"]
@@ -54,14 +55,16 @@ def define_waipio():
 
     define_typical_android_build(
         name = "waipio",
-        consolidate_config = waipio_consolidate_config,
-        perf_config = waipio_perf_config,
+        consolidate_config = waipio_consolidate_config | waipio_board_config,
+        perf_config = waipio_perf_config | waipio_board_config,
         consolidate_build_img_opts = consolidate_build_img_opts,
         perf_build_img_opts = perf_build_img_opts,
         consolidate_kwargs = {
+            "build_super_image": False,
             "config_path": "configs/waipio_consolidate.bzl",
         },
         perf_kwargs = {
+            "build_super_image": False,
             "config_path": "configs/waipio_perf.bzl",
         },
     )

@@ -6,6 +6,7 @@ load("//build/kernel/kleaf:hermetic_tools.bzl", "hermetic_genrule")
 load(
     "//build/kernel/kleaf:kernel.bzl",
     "ddk_headers",
+    "ddk_uapi_headers",
     "dtbo",
     "kernel_build_config",
     "kernel_images",
@@ -19,7 +20,7 @@ load(":kleaf-scripts/consolidate.bzl", "define_consolidated_kernel")
 load(":kleaf-scripts/dtbs.bzl", "define_qcom_dtbs")
 load(":kleaf-scripts/modules_unprotected.bzl", "get_unprotected_vendor_modules_list")
 load(":kleaf-scripts/msm_dtc.bzl", "define_dtc_dist")
-load(":kleaf-scripts/techpack_modules.bzl", "define_techpack_modules")
+load(":kleaf-scripts/techpack_modules.bzl", "get_techpack_modules")
 load(":qcom_libraries.bzl", "library_registry")
 load(":qcom_modules.bzl", "registry")
 
@@ -58,7 +59,8 @@ def define_single_android_build(
         implicit_config_fragment = None,
         config_path = None,
         module_lists_name = None,
-        desktop_build = None):
+        desktop_build = None,
+        build_super_image = True):
     stem = "{}_{}".format(name, variant)
     module_lists_name = module_lists_name or name
 
@@ -83,6 +85,7 @@ def define_single_android_build(
             else:
                 fail("Library target {} does not match stem {}_".format(t, stem))
 
+    techpack_modules = get_techpack_modules(stem)
     modules = registry.define_modules(
         stem,
         config_fragment,
@@ -91,17 +94,24 @@ def define_single_android_build(
         implicit_config_fragment,
         config_path = config_path,
         library_names = library_names,
+        extra_modules = techpack_modules,
     )
 
     hermetic_genrule(
         name = "{}_vendor_dlkm_modules_list_generated".format(stem),
-        srcs = [],
+        srcs = techpack_modules,
         outs = ["modules.list.vendor_dlkm.{}".format(stem)],
         cmd = """
-          touch "$@"
-          for module in {mod_list}; do
-            basename "$$module".ko >> "$@"
-          done
+          {{
+            for module in {mod_list}; do
+              basename "$$module".ko
+            done
+            for module in $(SRCS); do
+              case "$$module" in
+                *.ko) basename "$$module" ;;
+              esac
+            done
+          }} | awk 'NF && !seen[$$0]++' > "$@"
         """.format(mod_list = " ".join(modules)),
     )
 
@@ -109,6 +119,7 @@ def define_single_android_build(
         dtb_list, dtbo_list, custom_dtbo_img_list = define_qcom_dtbs(
             stem = stem,
             target = dtb_target,
+            board_config = config_fragment,
             defconfig = "//common:arch/arm64/configs/gki_defconfig",
             cmdline = build_img_opts.kernel_vendor_cmdline_extras if build_img_opts else [""],
         )
@@ -210,18 +221,36 @@ def define_single_android_build(
         output_group = "vendor_dlkm.img",
     )
 
-    super_image(
-        name = "{}_super_image".format(stem),
-        system_dlkm_image = ":{}_system_dlkm_image_file".format(stem),
-        vendor_dlkm_image = ":{}_vendor_dlkm_image_file".format(stem),
-        super_img_size = 0x22000000,
-    )
+    if build_super_image:
+        super_image(
+            name = "{}_super_image".format(stem),
+            system_dlkm_image = ":{}_system_dlkm_image_file".format(stem),
+            vendor_dlkm_image = ":{}_vendor_dlkm_image_file".format(stem),
+            super_img_size = 0x22000000,
+        )
 
-    unsparsed_image(
-        name = "{}_unsparsed_image".format(stem),
-        src = "{}_super_image".format(stem),
-        out = "super_unsparsed.img",
-    )
+        unsparsed_image(
+            name = "{}_unsparsed_image".format(stem),
+            src = "{}_super_image".format(stem),
+            out = "super_unsparsed.img",
+        )
+
+    extra_uapi_headers = []
+    if name == "waipio":
+        techpack_uapi = {
+            "audio": "//vendor/qcom/sm8450-modules/qcom/opensource/audio-kernel:audio_uapi_headers",
+            "display": "//vendor/qcom/sm8450-modules/qcom/opensource/display-drivers:uapi_headers",
+            "touch": "//vendor/qcom/sm8450-modules/qcom/opensource/touch-drivers:include/uapi/linux/xiaomi_touch.h",
+        }
+        for techpack, headers in techpack_uapi.items():
+            target = "{}_{}_uapi_headers".format(stem, techpack)
+            ddk_uapi_headers(
+                name = target,
+                srcs = [headers],
+                out = "{}_uapi_headers.tar.gz".format(techpack),
+                kernel_build = ":msm_kernel_build",
+            )
+            extra_uapi_headers.append(":" + target)
 
     hermetic_genrule(
         name = "{}_merge_msm_uapi_headers".format(stem),
@@ -229,7 +258,7 @@ def define_single_android_build(
             # do not sort
             ":{}_merged_kernel_uapi_headers".format(stem),
             "msm_uapi_headers",
-        ],
+        ] + extra_uapi_headers,
         outs = ["{}_kernel-uapi-headers.tar.gz".format(stem)],
         cmd = """
             mkdir -p intermediate_dir
@@ -282,14 +311,12 @@ def define_single_android_build(
         "{}_dtb_build".format(stem),
         ":{}_images".format(stem),
         "{}_images".format(base_kernel),
-        "{}_super_image".format(stem),
-        "{}_unsparsed_image".format(stem),
         "{}_avb_sign_boot_image".format(stem),
         "{}_merge_msm_uapi_headers".format(stem),
         "{}_dtb_build_config".format(stem),
         "{}_tar_kernel_headers".format(stem),
         "{}_system_dlkm_blocklist".format(stem),
-    ] + [
+    ] + techpack_modules + [
         ":{}/{}".format(stem, module)
         for module in modules
     ] + [
@@ -299,6 +326,11 @@ def define_single_android_build(
 
     if desktop_build != None:
         dist_data.append(desktop_build)
+    if build_super_image:
+        dist_data += [
+            "{}_super_image".format(stem),
+            "{}_unsparsed_image".format(stem),
+        ]
 
     vendor_dlkm_module_unprotected_list = get_unprotected_vendor_modules_list(stem)
     vendor_unprotected_dlkm = " ".join(vendor_dlkm_module_unprotected_list)
@@ -342,8 +374,6 @@ def define_single_android_build(
     define_abl_dist(stem, name, variant)
 
     define_dtc_dist(stem, name, variant)
-
-    define_techpack_modules(stem, name, variant)
 
     define_extras(stem, kbuild_config = base_kernel)
 

@@ -82,6 +82,7 @@ qseecom_proxy.ko
 si_core_module.ko
 mem_object.ko
 ufshcd-crypto-qti.ko
+tmecom-intf.ko
 qcom_ice.ko
 ufs-qcom.ko
 phy-qcom-ufs.ko
@@ -112,6 +113,7 @@ pinctrl-spmi-gpio.ko
 qcom_geni_serial.ko
 phy-qcom-ufs-qmp-v4-diwali.ko
 phy-qcom-ufs-qmp-v4-waipio.ko
+phy-qcom-ufs-qmp-v4-cape.ko
 qnoc-diwali.ko
 gcc-fillmore.ko
 dispcc-diwali.ko

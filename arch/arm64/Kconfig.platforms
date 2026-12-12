@@ -269,3 +269,9 @@ config ARCH_DIWALI
 	  chipset or if you are unsure, say 'N' here.
 
 endmenu # "Platform selection"
+
+config MACH_XIAOMI_MARBLE
+	bool "Xiaomi marble device tree"
+	depends on ARCH_WAIPIO
+	help
+	  Build the Ukee base and Xiaomi marble board overlay.
