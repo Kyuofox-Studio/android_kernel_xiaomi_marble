@@ -101,7 +101,7 @@ static int devfreq_cdev_probe(struct platform_device *pdev)
 				"qcom,devfreq", 0);
 
 	if (!devfreq_cdev->gpu_np)
-		return PTR_ERR(devfreq_cdev->gpu_np);
+		return -EINVAL;
 
 	gpu_pdev = of_find_device_by_node(devfreq_cdev->gpu_np);
 	if (!gpu_pdev) {
@@ -121,21 +121,17 @@ static int devfreq_cdev_probe(struct platform_device *pdev)
 		dev_err(devfreq_cdev->dev, "add gpu device_link fail\n");
 		return -ENODEV;
 	}
-	if (link->status == DL_STATE_DORMANT) {
-		dev_dbg(devfreq_cdev->dev, "kgsl not probed yet:%d\n", ret);
-		device_link_del(link);
-		return -EPROBE_DEFER;
-	}
-
-	device_link_del(link);
+	/* The driver core owns this link and retries probe when KGSL binds. */
+	if (READ_ONCE(link->status) != DL_STATE_CONSUMER_PROBE)
+		return dev_err_probe(dev, -EPROBE_DEFER, "waiting for KGSL\n");
 
 	devfreq_cdev->gpu_dev = &gpu_pdev->dev;
 	freq_ct = dev_pm_opp_get_opp_count(devfreq_cdev->gpu_dev);
 
-	if (freq_ct <= 0) {
-		dev_err(devfreq_cdev->dev, "kgsl freq table count is %d\n", freq_ct);
-		return -EINVAL;
-	}
+	if (!freq_ct || freq_ct == -ENODEV)
+		return dev_err_probe(dev, -EPROBE_DEFER, "waiting for GPU OPPs\n");
+	if (freq_ct < 0)
+		return dev_err_probe(dev, freq_ct, "cannot get GPU OPP count\n");
 
 	freq_table = devm_kcalloc(devfreq_cdev->dev, freq_ct,
 					sizeof(*freq_table), GFP_KERNEL);
