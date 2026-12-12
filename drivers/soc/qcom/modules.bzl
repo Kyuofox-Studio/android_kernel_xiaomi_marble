@@ -965,6 +965,19 @@ def register_modules(registry):
     )
 
     registry.register(
+        name = "drivers/soc/qcom/tmecom/tmecom-intf",
+        out = "tmecom-intf.ko",
+        config = "CONFIG_MSM_TMECOM_QMP",
+        srcs = [
+            "drivers/soc/qcom/tmecom/tmecom.c",
+            "drivers/soc/qcom/tmecom/tmecom.h",
+            "drivers/soc/qcom/tmecom/tme_hwkm_master.c",
+            "drivers/soc/qcom/tmecom/tme_hwkm_master_intf.h",
+        ],
+        deps = ["drivers/mailbox/msm_qmp"],
+    )
+
+    registry.register(
         name = "drivers/soc/qcom/qcom_ice",
         out = "qcom_ice.ko",
         config = "CONFIG_QCOM_INLINE_CRYPTO_ENGINE",
@@ -981,6 +994,7 @@ def register_modules(registry):
             "drivers/virt/gunyah/gh_dbl",
             "arch/arm64/gunyah/gh_arm_drv",
             "drivers/soc/qcom/hwkm",
+            "drivers/soc/qcom/tmecom/tmecom-intf",
         ],
     )
 

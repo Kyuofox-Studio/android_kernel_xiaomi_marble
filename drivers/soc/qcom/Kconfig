@@ -1457,6 +1457,13 @@ config QCOM_VM_CRASH_DMESG_DUMP
 
 	  If not sure, say N.
 
+config MSM_TMECOM_QMP
+	tristate "Qualcomm TME transport for HWKM"
+	depends on MSM_QMP
+	help
+	  Request hardware transport key broadcast when firmware does not
+	  initialize the ICE receiver automatically.
+
 config QCOM_QDSS_BRIDGE
 	tristate "Qualcomm Technologies QDSS Bridge driver"
 	depends on MHI_BUS
