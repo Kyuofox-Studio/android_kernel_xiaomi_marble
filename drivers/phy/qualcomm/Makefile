@@ -38,3 +38,5 @@ obj-$(CONFIG_PHY_QCOM_QMP_USB) += phy-qcom-qmp-usb.o
 
 obj-$(CONFIG_PHY_QCOM_SGMII_ETH) += phy-qcom-sgmii-eth.o
 
+
+obj-$(CONFIG_PHY_QCOM_UFS_V4_CAPE) += phy-qcom-ufs-qmp-v4-cape.o
