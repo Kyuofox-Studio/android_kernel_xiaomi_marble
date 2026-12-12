@@ -4,19 +4,23 @@
  *
  */
 
-#include <linux/list.h>
+#include <linux/atomic.h>
 #include <linux/mutex.h>
 #include <linux/module.h>
 #include <linux/soc/qcom/panel_event_notifier.h>
+#include <linux/wait.h>
 
 struct panel_event_notifier_entry {
 	panel_event_notifier_handler handler;
 	void *pvt_data;
 	struct drm_panel *panel;
 	enum panel_event_notifier_tag tag;
+	atomic_t active_callbacks;
+	bool draining;
 };
 
 static DEFINE_MUTEX(panel_event_notifier_entries_lock);
+static DECLARE_WAIT_QUEUE_HEAD(panel_event_notifier_wait);
 static struct panel_event_notifier_entry
 		panel_event_notifier_entries[PANEL_EVENT_NOTIFIER_CLIENT_MAX];
 
@@ -73,7 +77,7 @@ void *panel_event_notifier_register(enum panel_event_notifier_tag tag,
 
 	mutex_lock(&panel_event_notifier_entries_lock);
 	entry = &panel_event_notifier_entries[client_handle];
-	if (entry->handler) {
+	if (entry->handler || entry->draining) {
 		mutex_unlock(&panel_event_notifier_entries_lock);
 		return ERR_PTR(-EEXIST);
 	}
@@ -88,12 +92,7 @@ void *panel_event_notifier_register(enum panel_event_notifier_tag tag,
 }
 EXPORT_SYMBOL(panel_event_notifier_register);
 
-/**
- * panel_event_notifier_unregister: responsible for unregistering clients.
- *
- * @cookie: cookie used for unregistering client.
- */
-void panel_event_notifier_unregister(void *cookie)
+static void panel_event_notifier_remove(void *cookie, bool drain)
 {
 	struct panel_event_notifier_entry *entry = cookie;
 
@@ -101,13 +100,35 @@ void panel_event_notifier_unregister(void *cookie)
 		return;
 
 	mutex_lock(&panel_event_notifier_entries_lock);
+	entry->draining = drain;
 	entry->panel = NULL;
 	entry->handler = NULL;
 	entry->pvt_data = NULL;
 	entry->tag = PANEL_EVENT_NOTIFICATION_NONE;
 	mutex_unlock(&panel_event_notifier_entries_lock);
+
+	if (!drain)
+		return;
+
+	wait_event(panel_event_notifier_wait,
+		   !atomic_read_acquire(&entry->active_callbacks));
+	mutex_lock(&panel_event_notifier_entries_lock);
+	entry->draining = false;
+	mutex_unlock(&panel_event_notifier_entries_lock);
+}
+
+void panel_event_notifier_unregister(void *cookie)
+{
+	panel_event_notifier_remove(cookie, false);
 }
 EXPORT_SYMBOL(panel_event_notifier_unregister);
+
+/* The client owns the cookie and must call this outside its callback. */
+void panel_event_notifier_unregister_sync(void *cookie)
+{
+	panel_event_notifier_remove(cookie, true);
+}
+EXPORT_SYMBOL_GPL(panel_event_notifier_unregister_sync);
 
 /**
  * panel_event_notifion_trigger: responsible for triggering notifications.
@@ -164,14 +185,18 @@ void panel_event_notification_trigger(enum panel_event_notifier_tag tag,
 
 		handler = entry->handler;
 		pvt_data = entry->pvt_data;
+		if (handler)
+			atomic_inc(&entry->active_callbacks);
 		mutex_unlock(&panel_event_notifier_entries_lock);
 
 		pr_debug("triggering notification for tag:%d, type:%d\n",
 				tag, notification->notif_type);
 
-		if (handler)
+		if (handler) {
 			handler(tag, notification, pvt_data);
-
+			if (atomic_dec_and_test(&entry->active_callbacks))
+				wake_up_all(&panel_event_notifier_wait);
+		}
 	}
 }
 EXPORT_SYMBOL(panel_event_notification_trigger);
