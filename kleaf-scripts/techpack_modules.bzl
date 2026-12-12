@@ -4,7 +4,15 @@ def get_techpack_modules(target_variant):
     if target_variant not in ["waipio_perf", "waipio_consolidate"]:
         return []
 
-    modules = [
+    modules = []
+    for option, module in [
+        ("CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE", "xiaomi_touch"),
+        ("CONFIG_TOUCHSCREEN_GOODIX_BRL", "goodix_core"),
+    ]:
+        if waipio_module_config.get(option) == "m":
+            modules.append("//vendor/qcom/sm8450-modules/qcom/opensource/touch-drivers:{}_{}".format(target_variant, module))
+
+    modules += [
         "//vendor/qcom/sm8450-modules/qcom/opensource/mmrm-driver:{}_mmrm_driver".format(target_variant),
         "//vendor/qcom/sm8450-modules/qcom/opensource/mm-drivers/msm_ext_display:{}_msm_ext_display".format(target_variant),
         "//vendor/qcom/sm8450-modules/qcom/opensource/audio-kernel:{}_modules".format(target_variant),
@@ -12,7 +20,6 @@ def get_techpack_modules(target_variant):
         "//vendor/qcom/sm8450-modules/qcom/opensource/video-driver:{}_video_modules".format(target_variant),
         "//vendor/qcom/sm8450-modules/qcom/opensource/camera-kernel:{}_camera".format(target_variant),
         "//vendor/qcom/sm8450-modules/qcom/opensource/synx-kernel:{}_modules".format(target_variant),
-        "//vendor/qcom/sm8450-modules/qcom/opensource/eva-kernel:{}_eva_modules".format(target_variant),
         "//vendor/qcom/sm8450-modules/qcom/opensource/graphics-kernel:{}_msm_kgsl".format(target_variant),
         "//vendor/qcom/sm8450-modules/qcom/opensource/dsp-kernel:{}_frpc-adsprpc".format(target_variant),
         "//vendor/qcom/sm8450-modules/qcom/opensource/dsp-kernel:{}_cdsp-loader".format(target_variant),
@@ -43,13 +50,8 @@ def get_techpack_modules(target_variant):
         "//vendor/qcom/sm8450-modules/qcom/opensource/datarmnet-ext/wlan:{}_wlan".format(target_variant),
         "//vendor/qcom/sm8450-modules/qcom/opensource/datarmnet-ext/aps:{}_aps".format(target_variant),
         "//vendor/qcom/sm8450-modules/qcom/opensource/datarmnet-ext/sch:{}_sch".format(target_variant),
+        "//vendor/qcom/sm8450-modules/qcom/opensource/eva-kernel:{}_eva_modules".format(target_variant),
     ]
-    for option, module in [
-        ("CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE", "xiaomi_touch"),
-        ("CONFIG_TOUCHSCREEN_GOODIX_BRL", "goodix_core"),
-    ]:
-        if waipio_module_config.get(option) == "m":
-            modules.append("//vendor/qcom/sm8450-modules/qcom/opensource/touch-drivers:{}_{}".format(target_variant, module))
     modules += get_dataipa_test_module(target_variant)
     return modules
 
