@@ -4534,9 +4534,21 @@ static int gpi_alloc_smem_region(struct gpi_dev *gpi_dev)
 
 static int gpi_probe(struct platform_device *pdev)
 {
+	struct device_node *iommu;
 	struct gpi_dev *gpi_dev;
+	bool iommu_required;
 	int ret, i;
 	u32 gpi_ee_offset;
+
+	/* Platform DMA setup can continue without the IOMMU after its timeout. */
+	if (IS_ENABLED(CONFIG_IOMMU_API) && !device_iommu_mapped(&pdev->dev)) {
+		iommu = of_parse_phandle(pdev->dev.of_node, "iommus", 0);
+		iommu_required = iommu && of_device_is_available(iommu);
+		of_node_put(iommu);
+		if (iommu_required)
+			return dev_err_probe(&pdev->dev, -EPROBE_DEFER,
+					     "waiting for GPI DMA IOMMU attachment\n");
+	}
 
 	gpi_dev = devm_kzalloc(&pdev->dev, sizeof(*gpi_dev), GFP_KERNEL);
 	if (!gpi_dev)
