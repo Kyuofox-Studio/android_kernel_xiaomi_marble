@@ -27,5 +27,6 @@ obj-$(CONFIG_REGULATOR_REFGEN) += refgen.o
 obj-$(CONFIG_REGULATOR_QPNP_LCDB) += qpnp-lcdb-regulator.o
 
 obj-$(CONFIG_REGULATOR_QCOM_PM8008) += qcom-pm8008-regulator.o
+obj-$(CONFIG_REGULATOR_QCOM_PM8008_LEGACY) += qcom-pm8008-regulator-legacy.o
 
 obj-$(CONFIG_REGULATOR_RENESAS_SLG5B) += renesas-slg5b.o

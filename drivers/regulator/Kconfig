@@ -125,6 +125,13 @@ config VIRTIO_REGULATOR
           regulator for pass through peripheral devices via regulator backend in
           host.
 
+config REGULATOR_QCOM_PM8008_LEGACY
+	tristate "Qualcomm PM8008/PM8010 legacy I2C regulator support"
+	depends on MFD_I2C_PMIC
+	help
+	  Support the downstream PM8008/PM8010 binding that describes chip
+	  enable and LDO control as separate children of two I2C PMIC nodes.
+
 config REGULATOR_RENESAS_SLG5B
         tristate "Renesas SLG5B Mixed signal Regulator driver"
         help

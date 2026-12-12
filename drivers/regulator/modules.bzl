@@ -197,6 +197,14 @@ def register_modules(registry):
     )
 
     registry.register(
+        name = "drivers/regulator/qcom-pm8008-regulator-legacy",
+        out = "qcom-pm8008-regulator-legacy.ko",
+        config = "CONFIG_REGULATOR_QCOM_PM8008_LEGACY",
+        srcs = ["drivers/regulator/qcom-pm8008-regulator-legacy.c"],
+        deps = ["drivers/regulator/debug-regulator"],
+    )
+
+    registry.register(
         name = "drivers/regulator/renesas-slg5b",
         out = "renesas-slg5b.ko",
         config = "CONFIG_REGULATOR_RENESAS_SLG5B",
