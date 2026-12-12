@@ -47,6 +47,7 @@ struct qcom_states {
 
 struct qcom_smp2p_sleepstate_private {
 	struct wakeup_source *notify_ws;
+	u32 wakeup_duration_ms;
 	struct notifier_block pm_nb;
 	struct qcom_states state;
 	struct device *dev;
@@ -107,7 +108,7 @@ static irqreturn_t smp2p_sleepstate_handler(int irq, void *ctxt)
 		return IRQ_HANDLED;
 
 	if (priv->notify_ws)
-		__pm_wakeup_event(priv->notify_ws, 200);
+		__pm_wakeup_event(priv->notify_ws, priv->wakeup_duration_ms);
 
 	return IRQ_HANDLED;
 }
@@ -120,6 +121,7 @@ static int smp2p_sleepstate_probe(struct platform_device *pdev)
 	struct device_node *node = dev->of_node;
 	struct qcom_smp2p_sleepstate_private *priv;
 	const char *label;
+	u32 wakeup_duration_ms;
 	char ws_name[32];
 
 	priv = devm_kzalloc(&pdev->dev, sizeof(*priv), GFP_KERNEL);
@@ -127,6 +129,10 @@ static int smp2p_sleepstate_probe(struct platform_device *pdev)
 		return -ENOMEM;
 
 	priv->dev = &pdev->dev;
+	priv->wakeup_duration_ms = 200;
+	if (!of_property_read_u32(node, "qcom,wakeup-duration-ms",
+				  &wakeup_duration_ms) && wakeup_duration_ms)
+		priv->wakeup_duration_ms = wakeup_duration_ms;
 
 	priv->state.smem_state = qcom_smem_state_get(&pdev->dev, 0, &ret);
 	if (IS_ERR(priv->state.smem_state))
