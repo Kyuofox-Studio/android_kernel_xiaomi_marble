@@ -7,6 +7,7 @@
 #include <linux/clk-provider.h>
 #include <linux/mod_devicetable.h>
 #include <linux/module.h>
+#include <linux/of.h>
 #include <linux/platform_device.h>
 #include <linux/regmap.h>
 
@@ -73,6 +74,15 @@ static struct alpha_pll_config gpu_cc_pll0_config_sm8450_v2 = {
 	.user_ctl_hi_val = 0x00000805,
 };
 
+static struct clk_init_data gpu_cc_pll0_cape_init = {
+	.name = "gpu_cc_pll0",
+	.parent_data = &(const struct clk_parent_data){
+		.fw_name = "bi_tcxo",
+	},
+	.num_parents = 1,
+	.ops = &clk_alpha_pll_lucid_ole_ops,
+};
+
 static struct clk_alpha_pll gpu_cc_pll0 = {
 	.offset = 0x0,
 	.vco_table = lucid_evo_vco,
@@ -111,6 +121,15 @@ static struct alpha_pll_config gpu_cc_pll1_config = {
 	.config_ctl_hi1_val = 0x32aa299c,
 	.user_ctl_val = 0x00000000,
 	.user_ctl_hi_val = 0x00000805,
+};
+
+static struct clk_init_data gpu_cc_pll1_cape_init = {
+	.name = "gpu_cc_pll1",
+	.parent_data = &(const struct clk_parent_data){
+		.fw_name = "bi_tcxo",
+	},
+	.num_parents = 1,
+	.ops = &clk_alpha_pll_lucid_ole_ops,
 };
 
 static struct clk_alpha_pll gpu_cc_pll1 = {
@@ -817,7 +836,66 @@ static struct qcom_cc_desc gpu_cc_sm8450_desc = {
 	.num_clk_regulators = ARRAY_SIZE(gpu_cc_sm8450_regulators),
 };
 
+static void gpu_cc_cape_fixup(struct regmap *regmap)
+{
+	/* Update GPUCC PLL0 Config */
+	gpu_cc_pll0_config.l = 0x1D;
+	gpu_cc_pll0_config.cal_l = 0x44;
+	gpu_cc_pll0_config.cal_l_ringosc = 0x44;
+	gpu_cc_pll0_config.alpha = 0xB000;
+	gpu_cc_pll0_config.config_ctl_val = 0x20485699;
+	gpu_cc_pll0_config.config_ctl_hi_val = 0x00182261;
+	gpu_cc_pll0_config.config_ctl_hi1_val = 0x82AA299C;
+	gpu_cc_pll0_config.test_ctl_val = 0x00000000;
+	gpu_cc_pll0_config.test_ctl_hi_val = 0x00000003;
+	gpu_cc_pll0_config.test_ctl_hi1_val = 0x00009000;
+	gpu_cc_pll0_config.test_ctl_hi2_val = 0x00000034;
+	gpu_cc_pll0_config.user_ctl_val = 0x00000000;
+	gpu_cc_pll0_config.user_ctl_hi_val = 0x00000005;
+
+	gpu_cc_pll0.regs = clk_alpha_pll_regs[CLK_ALPHA_PLL_TYPE_LUCID_OLE];
+	gpu_cc_pll0.clkr.hw.init = &gpu_cc_pll0_cape_init;
+	gpu_cc_pll0.clkr.vdd_data.rate_max[VDD_LOWER_D1] = 615000000;
+	gpu_cc_pll0.clkr.vdd_data.rate_max[VDD_LOWER] = 0;
+	gpu_cc_pll0.clkr.vdd_data.rate_max[VDD_LOW] = 1100000000;
+	gpu_cc_pll0.clkr.vdd_data.rate_max[VDD_LOW_L1] = 1600000000;
+	gpu_cc_pll0.clkr.vdd_data.rate_max[VDD_NOMINAL] = 2000000000;
+	gpu_cc_pll0.clkr.vdd_data.rate_max[VDD_HIGH] = 0;
+
+	/* Update GPUCC PLL1 Config */
+	gpu_cc_pll1_config.l = 0x34;
+	gpu_cc_pll1_config.cal_l = 0x44;
+	gpu_cc_pll1_config.cal_l_ringosc = 0x44;
+	gpu_cc_pll1_config.alpha = 0x1555;
+	gpu_cc_pll1_config.config_ctl_val = 0x20485699;
+	gpu_cc_pll1_config.config_ctl_hi_val = 0x00182261;
+	gpu_cc_pll1_config.config_ctl_hi1_val = 0x82AA299C;
+	gpu_cc_pll1_config.test_ctl_val = 0x00000000;
+	gpu_cc_pll1_config.test_ctl_hi_val = 0x00000003;
+	gpu_cc_pll1_config.test_ctl_hi1_val = 0x00009000;
+	gpu_cc_pll1_config.test_ctl_hi2_val = 0x00000034;
+	gpu_cc_pll1_config.user_ctl_val = 0x00000000;
+	gpu_cc_pll1_config.user_ctl_hi_val = 0x00000005;
+
+	gpu_cc_pll1.regs = clk_alpha_pll_regs[CLK_ALPHA_PLL_TYPE_LUCID_OLE];
+	gpu_cc_pll1.clkr.hw.init = &gpu_cc_pll1_cape_init;
+	gpu_cc_pll1.clkr.vdd_data.rate_max[VDD_LOWER_D1] = 615000000;
+	gpu_cc_pll1.clkr.vdd_data.rate_max[VDD_LOWER] = 0;
+	gpu_cc_pll1.clkr.vdd_data.rate_max[VDD_LOW] = 1100000000;
+	gpu_cc_pll1.clkr.vdd_data.rate_max[VDD_LOW_L1] = 1600000000;
+	gpu_cc_pll1.clkr.vdd_data.rate_max[VDD_NOMINAL] = 2000000000;
+	gpu_cc_pll1.clkr.vdd_data.rate_max[VDD_HIGH] = 0;
+
+	gpu_cc_ff_clk_src.clkr.vdd_data.rate_max[VDD_LOWER_D1] = 200000000;
+	gpu_cc_gmu_clk_src.clkr.vdd_data.rate_max[VDD_LOWER_D1] = 200000000;
+	gpu_cc_hub_clk_src.clkr.vdd_data.rate_max[VDD_LOWER_D1] = 150000000;
+	gpu_cc_hub_clk_src.clkr.vdd_data.rate_max[VDD_LOW] = 300000000;
+	gpu_cc_hub_clk_src.clkr.vdd_data.rate_max[VDD_NOMINAL] = 0;
+	gpu_cc_xo_clk_src.clkr.vdd_data.rate_max[VDD_LOWER_D1] = 19200000;
+}
+
 static const struct of_device_id gpu_cc_sm8450_match_table[] = {
+	{ .compatible = "qcom,cape-gpucc" },
 	{ .compatible = "qcom,sm8450-gpucc" },
 	{ .compatible = "qcom,sm8450-gpucc-v2" },
 	{ }
@@ -843,6 +921,9 @@ static int gpu_cc_sm8450_fixup(struct platform_device *pdev, struct regmap *regm
 	compat = of_get_property(pdev->dev.of_node, "compatible", &compatlen);
 	if (!compat || compatlen <= 0)
 		return -EINVAL;
+
+	if (of_device_is_compatible(pdev->dev.of_node, "qcom,cape-gpucc"))
+		gpu_cc_cape_fixup(regmap);
 
 	if (!strcmp(compat, "qcom,sm8450-gpucc-v2"))
 		gpu_cc_sm8450_fixup_sm8450v2(regmap);

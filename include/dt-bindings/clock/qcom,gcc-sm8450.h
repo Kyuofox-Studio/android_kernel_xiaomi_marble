@@ -196,6 +196,10 @@
 #define GCC_VIDEO_AXI1_CLK					183
 #define GCC_VIDEO_XO_CLK					184
 
+/* Cape-only PLLs, appended after the existing SM8450 clock IDs. */
+#define GCC_GPLL2						185
+#define GCC_GPLL3						186
+
 /* GCC resets */
 #define GCC_CAMERA_BCR						0
 #define GCC_DISPLAY_BCR						1

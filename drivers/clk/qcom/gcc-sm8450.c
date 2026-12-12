@@ -36,6 +36,8 @@ enum {
 	P_BI_TCXO,
 	P_GCC_GPLL0_OUT_EVEN,
 	P_GCC_GPLL0_OUT_MAIN,
+	P_GCC_GPLL2_OUT_EVEN,
+	P_GCC_GPLL3_OUT_EVEN,
 	P_GCC_GPLL4_OUT_MAIN,
 	P_GCC_GPLL9_OUT_MAIN,
 	P_PCIE_0_PIPE_CLK,
@@ -46,6 +48,15 @@ enum {
 	P_UFS_PHY_RX_SYMBOL_1_CLK,
 	P_UFS_PHY_TX_SYMBOL_0_CLK,
 	P_USB3_PHY_WRAPPER_GCC_USB30_PIPE_CLK,
+};
+
+static struct clk_init_data gcc_gpll0_cape_init = {
+	.name = "gcc_gpll0",
+	.parent_data = &(const struct clk_parent_data){
+		.fw_name = "bi_tcxo",
+	},
+	.num_parents = 1,
+	.ops = &clk_alpha_pll_fixed_lucid_ole_ops,
 };
 
 static struct clk_alpha_pll gcc_gpll0 = {
@@ -76,6 +87,15 @@ static struct clk_alpha_pll gcc_gpll0 = {
 	},
 };
 
+static struct clk_init_data gcc_gpll0_out_even_cape_init = {
+	.name = "gcc_gpll0_out_even",
+	.parent_data = &(const struct clk_parent_data){
+		.hw = &gcc_gpll0.clkr.hw,
+	},
+	.num_parents = 1,
+	.ops = &clk_alpha_pll_postdiv_lucid_ole_ops,
+};
+
 static const struct clk_div_table post_div_table_gcc_gpll0_out_even[] = {
 	{ 0x1, 2 },
 	{ }
@@ -96,6 +116,67 @@ static struct clk_alpha_pll_postdiv gcc_gpll0_out_even = {
 		.num_parents = 1,
 		.ops = &clk_alpha_pll_postdiv_lucid_evo_ops,
 	},
+};
+
+static struct clk_alpha_pll gcc_gpll2 = {
+	.offset = 0x2000,
+	.regs = clk_alpha_pll_regs[CLK_ALPHA_PLL_TYPE_LUCID_OLE],
+	.clkr = {
+		.enable_reg = 0x62018,
+		.enable_mask = BIT(2),
+		.hw.init = &(struct clk_init_data){
+			.name = "gcc_gpll2",
+			.parent_data = &(const struct clk_parent_data){
+				.fw_name = "bi_tcxo",
+			},
+			.num_parents = 1,
+			.ops = &clk_alpha_pll_fixed_lucid_ole_ops,
+		},
+		.vdd_data = {
+			.vdd_class = &vdd_cx,
+			.num_rate_max = VDD_NUM,
+			.rate_max = (unsigned long[VDD_NUM]) {
+				[VDD_LOWER_D1] = 615000000,
+				[VDD_LOW] = 1100000000,
+				[VDD_LOW_L1] = 1600000000,
+				[VDD_NOMINAL] = 2000000000},
+		},
+	},
+};
+
+static struct clk_alpha_pll gcc_gpll3 = {
+	.offset = 0x3000,
+	.regs = clk_alpha_pll_regs[CLK_ALPHA_PLL_TYPE_LUCID_OLE],
+	.clkr = {
+		.enable_reg = 0x62018,
+		.enable_mask = BIT(3),
+		.hw.init = &(struct clk_init_data){
+			.name = "gcc_gpll3",
+			.parent_data = &(const struct clk_parent_data){
+				.fw_name = "bi_tcxo",
+			},
+			.num_parents = 1,
+			.ops = &clk_alpha_pll_fixed_lucid_ole_ops,
+		},
+		.vdd_data = {
+			.vdd_class = &vdd_cx,
+			.num_rate_max = VDD_NUM,
+			.rate_max = (unsigned long[VDD_NUM]) {
+				[VDD_LOWER_D1] = 615000000,
+				[VDD_LOW] = 1100000000,
+				[VDD_LOW_L1] = 1600000000,
+				[VDD_NOMINAL] = 2000000000},
+		},
+	},
+};
+
+static struct clk_init_data gcc_gpll4_cape_init = {
+	.name = "gcc_gpll4",
+	.parent_data = &(const struct clk_parent_data){
+		.fw_name = "bi_tcxo",
+	},
+	.num_parents = 1,
+	.ops = &clk_alpha_pll_fixed_lucid_ole_ops,
 };
 
 static struct clk_alpha_pll gcc_gpll4 = {
@@ -124,6 +205,15 @@ static struct clk_alpha_pll gcc_gpll4 = {
 				[VDD_HIGH] = 2000000000},
 		},
 	},
+};
+
+static struct clk_init_data gcc_gpll9_cape_init = {
+	.name = "gcc_gpll9",
+	.parent_data = &(const struct clk_parent_data){
+		.fw_name = "bi_tcxo",
+	},
+	.num_parents = 1,
+	.ops = &clk_alpha_pll_fixed_lucid_ole_ops,
 };
 
 static struct clk_alpha_pll gcc_gpll9 = {
@@ -196,6 +286,22 @@ static const struct parent_map gcc_parent_map_3[] = {
 
 static const struct clk_parent_data gcc_parent_data_3[] = {
 	{ .fw_name = "bi_tcxo" },
+};
+
+static const struct parent_map gcc_parent_map_cape_3[] = {
+	{ P_BI_TCXO, 0 },
+	{ P_GCC_GPLL0_OUT_MAIN, 1 },
+	{ P_GCC_GPLL2_OUT_EVEN, 2 },
+	{ P_GCC_GPLL3_OUT_EVEN, 3 },
+	{ P_GCC_GPLL0_OUT_EVEN, 6 },
+};
+
+static const struct clk_parent_data gcc_parent_data_cape_3[] = {
+	{ .fw_name = "bi_tcxo" },
+	{ .hw = &gcc_gpll0.clkr.hw },
+	{ .hw = &gcc_gpll2.clkr.hw },
+	{ .hw = &gcc_gpll3.clkr.hw },
+	{ .hw = &gcc_gpll0_out_even.clkr.hw },
 };
 
 static const struct parent_map gcc_parent_map_4[] = {
@@ -1255,6 +1361,16 @@ static const struct freq_tbl ftbl_gcc_sdcc2_apps_clk_src[] = {
 	{ }
 };
 
+static const struct freq_tbl ftbl_gcc_sdcc2_apps_clk_src_cape[] = {
+	F(400000, P_BI_TCXO, 12, 1, 4),
+	F(25000000, P_GCC_GPLL0_OUT_EVEN, 12, 0, 0),
+	F(37000000, P_GCC_GPLL9_OUT_MAIN, 16, 0, 0),
+	F(50000000, P_GCC_GPLL0_OUT_EVEN, 6, 0, 0),
+	F(100000000, P_GCC_GPLL0_OUT_EVEN, 3, 0, 0),
+	F(148000000, P_GCC_GPLL9_OUT_MAIN, 4, 0, 0),
+	{ }
+};
+
 static struct clk_rcg2 gcc_sdcc2_apps_clk_src = {
 	.cmd_rcgr = 0x24014,
 	.mnd_width = 8,
@@ -1319,6 +1435,25 @@ static const struct freq_tbl ftbl_gcc_ufs_phy_axi_clk_src[] = {
 	{ }
 };
 
+static const struct freq_tbl ftbl_gcc_ufs_phy_axi_clk_src_cape[] = {
+	F(25000000, P_GCC_GPLL0_OUT_EVEN, 12, 0, 0),
+	F(75000000, P_GCC_GPLL0_OUT_EVEN, 4, 0, 0),
+	F(150000000, P_GCC_GPLL0_OUT_MAIN, 4, 0, 0),
+	F(300000000, P_GCC_GPLL0_OUT_MAIN, 2, 0, 0),
+	F(600000000, P_GCC_GPLL0_OUT_MAIN, 1, 0, 0),
+	F(806400000, P_GCC_GPLL2_OUT_EVEN, 1, 0, 0),
+	F(850000000, P_GCC_GPLL3_OUT_EVEN, 1, 0, 0),
+	{ }
+};
+
+static struct clk_init_data gcc_ufs_phy_axi_clk_src_cape_init = {
+	.name = "gcc_ufs_phy_axi_clk_src",
+	.parent_data = gcc_parent_data_cape_3,
+	.num_parents = ARRAY_SIZE(gcc_parent_map_cape_3),
+	.flags = CLK_SET_RATE_PARENT,
+	.ops = &clk_rcg2_ops,
+};
+
 static struct clk_rcg2 gcc_ufs_phy_axi_clk_src = {
 	.cmd_rcgr = 0x8702c,
 	.mnd_width = 8,
@@ -1350,6 +1485,24 @@ static const struct freq_tbl ftbl_gcc_ufs_phy_ice_core_clk_src[] = {
 	F(150000000, P_GCC_GPLL0_OUT_MAIN, 4, 0, 0),
 	F(300000000, P_GCC_GPLL0_OUT_MAIN, 2, 0, 0),
 	{ }
+};
+
+static const struct freq_tbl ftbl_gcc_ufs_phy_ice_core_clk_src_cape[] = {
+	F(75000000, P_GCC_GPLL0_OUT_EVEN, 4, 0, 0),
+	F(150000000, P_GCC_GPLL0_OUT_MAIN, 4, 0, 0),
+	F(300000000, P_GCC_GPLL0_OUT_MAIN, 2, 0, 0),
+	F(600000000, P_GCC_GPLL0_OUT_MAIN, 1, 0, 0),
+	F(806400000, P_GCC_GPLL2_OUT_EVEN, 1, 0, 0),
+	F(850000000, P_GCC_GPLL3_OUT_EVEN, 1, 0, 0),
+	{ }
+};
+
+static struct clk_init_data gcc_ufs_phy_ice_core_clk_src_cape_init = {
+	.name = "gcc_ufs_phy_ice_core_clk_src",
+	.parent_data = gcc_parent_data_cape_3,
+	.num_parents = ARRAY_SIZE(gcc_parent_map_cape_3),
+	.flags = CLK_SET_RATE_PARENT,
+	.ops = &clk_rcg2_ops,
 };
 
 static struct clk_rcg2 gcc_ufs_phy_ice_core_clk_src = {
@@ -1405,6 +1558,14 @@ static struct clk_rcg2 gcc_ufs_phy_phy_aux_clk_src = {
 		.rate_max = (unsigned long[VDD_NUM]) {
 			[VDD_LOWER] = 19200000},
 	},
+};
+
+static struct clk_init_data gcc_ufs_phy_unipro_core_clk_src_cape_init = {
+	.name = "gcc_ufs_phy_unipro_core_clk_src",
+	.parent_data = gcc_parent_data_cape_3,
+	.num_parents = ARRAY_SIZE(gcc_parent_map_cape_3),
+	.flags = CLK_SET_RATE_PARENT,
+	.ops = &clk_rcg2_ops,
 };
 
 static struct clk_rcg2 gcc_ufs_phy_unipro_core_clk_src = {
@@ -1634,6 +1795,22 @@ static struct clk_branch gcc_boot_rom_ahb_clk = {
 	},
 };
 
+static struct clk_branch gcc_camera_ahb_clk = {
+	.halt_reg = 0x36004,
+	.halt_check = BRANCH_HALT_DELAY,
+	.hwcg_reg = 0x36004,
+	.hwcg_bit = 1,
+	.clkr = {
+		.enable_reg = 0x36004,
+		.enable_mask = BIT(0),
+		.hw.init = &(struct clk_init_data){
+			.name = "gcc_camera_ahb_clk",
+			.flags = CLK_IS_CRITICAL,
+			.ops = &clk_branch2_ops,
+		},
+	},
+};
+
 static struct clk_branch gcc_camera_hf_axi_clk = {
 	.halt_reg = 0x36010,
 	.halt_check = BRANCH_HALT_SKIP,
@@ -1724,6 +1901,23 @@ static struct clk_branch gcc_ddrss_pcie_sf_tbu_clk = {
 		.enable_mask = BIT(19),
 		.hw.init = &(struct clk_init_data){
 			.name = "gcc_ddrss_pcie_sf_tbu_clk",
+			.ops = &clk_branch2_ops,
+		},
+	},
+};
+
+/* The Cape GCC keeps this AHB clock enabled for the display block. */
+static struct clk_branch gcc_disp_ahb_clk = {
+	.halt_reg = 0x37004,
+	.halt_check = BRANCH_HALT_DELAY,
+	.hwcg_reg = 0x37004,
+	.hwcg_bit = 1,
+	.clkr = {
+		.enable_reg = 0x37004,
+		.enable_mask = BIT(0),
+		.hw.init = &(struct clk_init_data){
+			.name = "gcc_disp_ahb_clk",
+			.flags = CLK_IS_CRITICAL,
 			.ops = &clk_branch2_ops,
 		},
 	},
@@ -3420,12 +3614,14 @@ static struct clk_regmap *gcc_sm8450_clocks[] = {
 	[GCC_AGGRE_UFS_PHY_AXI_HW_CTL_CLK] = &gcc_aggre_ufs_phy_axi_hw_ctl_clk.clkr,
 	[GCC_AGGRE_USB3_PRIM_AXI_CLK] = &gcc_aggre_usb3_prim_axi_clk.clkr,
 	[GCC_BOOT_ROM_AHB_CLK] = &gcc_boot_rom_ahb_clk.clkr,
+	[GCC_CAMERA_AHB_CLK] = &gcc_camera_ahb_clk.clkr,
 	[GCC_CAMERA_HF_AXI_CLK] = &gcc_camera_hf_axi_clk.clkr,
 	[GCC_CAMERA_SF_AXI_CLK] = &gcc_camera_sf_axi_clk.clkr,
 	[GCC_CFG_NOC_PCIE_ANOC_AHB_CLK] = &gcc_cfg_noc_pcie_anoc_ahb_clk.clkr,
 	[GCC_CFG_NOC_USB3_PRIM_AXI_CLK] = &gcc_cfg_noc_usb3_prim_axi_clk.clkr,
 	[GCC_DDRSS_GPU_AXI_CLK] = &gcc_ddrss_gpu_axi_clk.clkr,
 	[GCC_DDRSS_PCIE_SF_TBU_CLK] = &gcc_ddrss_pcie_sf_tbu_clk.clkr,
+	[GCC_DISP_AHB_CLK] = &gcc_disp_ahb_clk.clkr,
 	[GCC_DISP_HF_AXI_CLK] = &gcc_disp_hf_axi_clk.clkr,
 	[GCC_DISP_SF_AXI_CLK] = &gcc_disp_sf_axi_clk.clkr,
 	[GCC_EUSB3_0_CLKREF_EN] = &gcc_eusb3_0_clkref_en.clkr,
@@ -3578,6 +3774,9 @@ static struct clk_regmap *gcc_sm8450_clocks[] = {
 	[GCC_USB3_PRIM_PHY_PIPE_CLK_SRC] = &gcc_usb3_prim_phy_pipe_clk_src.clkr,
 	[GCC_VIDEO_AXI0_CLK] = &gcc_video_axi0_clk.clkr,
 	[GCC_VIDEO_AXI1_CLK] = &gcc_video_axi1_clk.clkr,
+	/* Registered only when the controller is Cape. */
+	[GCC_GPLL2] = NULL,
+	[GCC_GPLL3] = NULL,
 };
 
 static const struct qcom_reset_map gcc_sm8450_resets[] = {
@@ -3671,8 +3870,72 @@ static struct qcom_cc_desc gcc_sm8450_desc = {
 	.num_gdscs = ARRAY_SIZE(gcc_sm8450_gdscs),
 };
 
+static void gcc_cape_fixup(void)
+{
+	gcc_sm8450_clocks[GCC_GPLL2] = &gcc_gpll2.clkr;
+	gcc_sm8450_clocks[GCC_GPLL3] = &gcc_gpll3.clkr;
+
+	/* Update GCC PLL0 Config */
+	gcc_gpll0.regs = clk_alpha_pll_regs[CLK_ALPHA_PLL_TYPE_LUCID_OLE];
+	gcc_gpll0.clkr.hw.init = &gcc_gpll0_cape_init;
+	gcc_gpll0.clkr.vdd_data.rate_max[VDD_LOWER_D1] = 615000000;
+	gcc_gpll0.clkr.vdd_data.rate_max[VDD_LOWER] = 0;
+	gcc_gpll0.clkr.vdd_data.rate_max[VDD_LOW] = 1100000000;
+	gcc_gpll0.clkr.vdd_data.rate_max[VDD_LOW_L1] = 1600000000;
+	gcc_gpll0.clkr.vdd_data.rate_max[VDD_NOMINAL] = 2000000000;
+	gcc_gpll0.clkr.vdd_data.rate_max[VDD_HIGH] = 0;
+
+	gcc_gpll0_out_even.regs = clk_alpha_pll_regs[CLK_ALPHA_PLL_TYPE_LUCID_OLE];
+	gcc_gpll0_out_even.clkr.hw.init = &gcc_gpll0_out_even_cape_init;
+
+	/* Update GCC PLL4 Config */
+	gcc_gpll4.regs = clk_alpha_pll_regs[CLK_ALPHA_PLL_TYPE_LUCID_OLE];
+	gcc_gpll4.clkr.hw.init = &gcc_gpll4_cape_init;
+	gcc_gpll4.clkr.vdd_data.rate_max[VDD_LOWER_D1] = 615000000;
+	gcc_gpll4.clkr.vdd_data.rate_max[VDD_LOWER] = 0;
+	gcc_gpll4.clkr.vdd_data.rate_max[VDD_LOW] = 1100000000;
+	gcc_gpll4.clkr.vdd_data.rate_max[VDD_LOW_L1] = 1600000000;
+	gcc_gpll4.clkr.vdd_data.rate_max[VDD_NOMINAL] = 2000000000;
+	gcc_gpll4.clkr.vdd_data.rate_max[VDD_HIGH] = 0;
+
+	/* Update GCC PLL9 Config */
+	gcc_gpll9.regs = clk_alpha_pll_regs[CLK_ALPHA_PLL_TYPE_LUCID_OLE];
+	gcc_gpll9.clkr.hw.init = &gcc_gpll9_cape_init;
+	gcc_gpll9.clkr.vdd_data.rate_max[VDD_LOWER_D1] = 615000000;
+	gcc_gpll9.clkr.vdd_data.rate_max[VDD_LOWER] = 0;
+	gcc_gpll9.clkr.vdd_data.rate_max[VDD_LOW] = 1100000000;
+	gcc_gpll9.clkr.vdd_data.rate_max[VDD_LOW_L1] = 1600000000;
+	gcc_gpll9.clkr.vdd_data.rate_max[VDD_NOMINAL] = 2000000000;
+	gcc_gpll9.clkr.vdd_data.rate_max[VDD_HIGH] = 0;
+
+	gcc_sdcc2_apps_clk_src.freq_tbl = ftbl_gcc_sdcc2_apps_clk_src_cape;
+	gcc_sdcc2_apps_clk_src.clkr.vdd_data.rate_max[VDD_LOW_L1] = 148000000;
+
+	gcc_ufs_phy_axi_clk_src.parent_map = gcc_parent_map_cape_3;
+	gcc_ufs_phy_axi_clk_src.freq_tbl = ftbl_gcc_ufs_phy_axi_clk_src_cape;
+	gcc_ufs_phy_axi_clk_src.clkr.hw.init = &gcc_ufs_phy_axi_clk_src_cape_init;
+	gcc_ufs_phy_axi_clk_src.clkr.vdd_data.rate_max[VDD_NOMINAL] = 600000000;
+	gcc_ufs_phy_axi_clk_src.clkr.vdd_data.rate_max[VDD_HIGH] = 806400000;
+	gcc_ufs_phy_axi_clk_src.clkr.vdd_data.rate_max[VDD_HIGH_L1] = 850000000;
+
+	gcc_ufs_phy_ice_core_clk_src.parent_map = gcc_parent_map_cape_3;
+	gcc_ufs_phy_ice_core_clk_src.freq_tbl = ftbl_gcc_ufs_phy_ice_core_clk_src_cape;
+	gcc_ufs_phy_ice_core_clk_src.clkr.hw.init = &gcc_ufs_phy_ice_core_clk_src_cape_init;
+	gcc_ufs_phy_ice_core_clk_src.clkr.vdd_data.rate_max[VDD_NOMINAL] = 600000000;
+	gcc_ufs_phy_ice_core_clk_src.clkr.vdd_data.rate_max[VDD_HIGH] = 806400000;
+	gcc_ufs_phy_ice_core_clk_src.clkr.vdd_data.rate_max[VDD_HIGH_L1] = 850000000;
+
+	gcc_ufs_phy_unipro_core_clk_src.parent_map = gcc_parent_map_cape_3;
+	gcc_ufs_phy_unipro_core_clk_src.freq_tbl = ftbl_gcc_ufs_phy_ice_core_clk_src_cape;
+	gcc_ufs_phy_unipro_core_clk_src.clkr.hw.init = &gcc_ufs_phy_unipro_core_clk_src_cape_init;
+	gcc_ufs_phy_unipro_core_clk_src.clkr.vdd_data.rate_max[VDD_NOMINAL] = 600000000;
+	gcc_ufs_phy_unipro_core_clk_src.clkr.vdd_data.rate_max[VDD_HIGH] = 806400000;
+	gcc_ufs_phy_unipro_core_clk_src.clkr.vdd_data.rate_max[VDD_HIGH_L1] = 850000000;
+}
+
 static const struct of_device_id gcc_sm8450_match_table[] = {
 	{ .compatible = "qcom,gcc-sm8450" },
+	{ .compatible = "qcom,cape-gcc" },
 	{ }
 };
 MODULE_DEVICE_TABLE(of, gcc_sm8450_match_table);
@@ -3694,8 +3957,10 @@ static int gcc_sm8450_probe(struct platform_device *pdev)
 	/* FORCE_MEM_CORE_ON for ufs phy ice core clocks */
 	regmap_update_bits(regmap, gcc_ufs_phy_ice_core_clk.halt_reg, BIT(14), BIT(14));
 
+	if (of_device_is_compatible(pdev->dev.of_node, "qcom,cape-gcc"))
+		gcc_cape_fixup();
+
 	/* Keep some clocks always-on */
-	qcom_branch_set_clk_en(regmap, 0x36004); /* GCC_CAMERA_AHB_CLK */
 	qcom_branch_set_clk_en(regmap, 0x36020); /* GCC_CAMERA_XO_CLK */
 	qcom_branch_set_clk_en(regmap, 0x37004); /* GCC_DISP_AHB_CLK */
 	qcom_branch_set_clk_en(regmap, 0x3701c); /* GCC_DISP_XO_CLK */
