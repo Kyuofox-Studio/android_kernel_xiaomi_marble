@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: GPL-2.0-only
+
+config FINGERPRINT_GOODIX_TEE
+	tristate "Goodix fingerprint driver"
+	depends on INPUT && OF && GPIOLIB && REGULATOR
+	help
+	  Enable the legacy Goodix platform driver.
+	  The userspace HAL communicates through /dev/goodix_fp and the
+	  legacy Goodix ioctl/netlink interface.
