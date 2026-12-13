@@ -238,9 +238,9 @@ def define_single_android_build(
     extra_uapi_headers = []
     if name == "waipio":
         techpack_uapi = {
-            "audio": "//vendor/qcom/marble-modules/qcom/opensource/audio-kernel:audio_uapi_headers",
-            "display": "//vendor/qcom/marble-modules/qcom/opensource/display-drivers:uapi_headers",
-            "touch": "//vendor/qcom/marble-modules/qcom/opensource/touch-drivers:include/uapi/linux/xiaomi_touch.h",
+            "audio": "//vendor/xiaomi/marble-modules/qcom/opensource/audio-kernel:audio_uapi_headers",
+            "display": "//vendor/xiaomi/marble-modules/qcom/opensource/display-drivers:uapi_headers",
+            "touch": "//vendor/xiaomi/marble-modules/xiaomi/touch:include/uapi/linux/xiaomi_touch.h",
         }
         for techpack, headers in techpack_uapi.items():
             target = "{}_{}_uapi_headers".format(stem, techpack)
