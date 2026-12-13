@@ -1,5 +1,6 @@
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 load("//vendor/xiaomi/marble-devicetrees:qcom/platform_map.bzl", _get_custom_dtbo_img_list = "get_custom_dtbo_img_list", _get_dtb_list = "get_dtb_list", _get_dtbo_list = "get_dtbo_list")
+load("//vendor/xiaomi/marble-devicetrees:xiaomi/platform_map.bzl", _xiaomi_get_custom_dtbo_img_list = "get_custom_dtbo_img_list", _xiaomi_get_dtb_list = "get_dtb_list", _xiaomi_get_dtbo_list = "get_dtbo_list")
 
 def define_top_level_rules():
     for skippable in ["abl", "dtc", "abi"]:
@@ -31,12 +32,18 @@ def get_build_config_fragments(target):
     return []
 
 def get_dtb_list(target):
+    if target == "waipio":
+        return _xiaomi_get_dtb_list(target)
     return _get_dtb_list(target)
 
 def get_dtbo_list(target):
+    if target == "waipio":
+        return _xiaomi_get_dtbo_list(target)
     return _get_dtbo_list(target)
 
 def get_custom_dtbo_img_list(target):
+    if target == "waipio":
+        return _xiaomi_get_custom_dtbo_img_list(target)
     return _get_custom_dtbo_img_list(target)
 
 def get_dtstree(target):
