@@ -5,7 +5,8 @@ def get_techpack_modules(target_variant):
     if target_variant not in ["waipio_perf", "waipio_consolidate"]:
         return []
 
-    modules = get_xiaomi_modules(target_variant, waipio_module_config)
+    vendor_modules = get_xiaomi_modules(target_variant, waipio_module_config)
+    modules = [label for label in vendor_modules if "/audio:" not in label]
     for option, module in [
         ("CONFIG_QTS_ENABLE", "qts"),
         ("CONFIG_TOUCHSCREEN_GOODIX_BRL", "goodix_core"),
@@ -18,6 +19,9 @@ def get_techpack_modules(target_variant):
         "//vendor/xiaomi/marble-modules/qcom/opensource/mmrm-driver:{}_mmrm_driver".format(target_variant),
         "//vendor/xiaomi/marble-modules/qcom/opensource/mm-drivers/msm_ext_display:{}_msm_ext_display".format(target_variant),
         "//vendor/xiaomi/marble-modules/qcom/opensource/audio-kernel:{}_modules".format(target_variant),
+    ]
+    modules += [label for label in vendor_modules if "/audio:" in label]
+    modules += [
         "//vendor/xiaomi/marble-modules/qcom/opensource/display-drivers:{}_msm_drm".format(target_variant),
         "//vendor/xiaomi/marble-modules/qcom/opensource/video-driver:{}_video_modules".format(target_variant),
         "//vendor/xiaomi/marble-modules/qcom/opensource/camera-kernel:{}_camera".format(target_variant),
