@@ -1,17 +1,17 @@
-load("//soc-repo:configs/waipio_defconfig.bzl", "waipio_module_config")
+load("//vendor/xiaomi/marble-modules/xiaomi/bazel:xiaomi_modules.bzl", "get_xiaomi_modules")
+load("//vendor/xiaomi/marble:configs/waipio_defconfig.bzl", "waipio_module_config")
 
 def get_techpack_modules(target_variant):
     if target_variant not in ["waipio_perf", "waipio_consolidate"]:
         return []
 
-    modules = []
+    modules = get_xiaomi_modules(target_variant, waipio_module_config)
     for option, module in [
         ("CONFIG_QTS_ENABLE", "qts"),
-        ("CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE", "xiaomi_touch"),
         ("CONFIG_TOUCHSCREEN_GOODIX_BRL", "goodix_core"),
     ]:
         if waipio_module_config.get(option) in ["m", "y"]:
-            package = "xiaomi/touch" if module == "xiaomi_touch" else "qcom/opensource/touch-drivers"
+            package = "qcom/opensource/touch-drivers"
             modules.append("//vendor/xiaomi/marble-modules/{}:{}_{}".format(package, target_variant, module))
 
     modules += [
