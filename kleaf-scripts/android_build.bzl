@@ -119,7 +119,6 @@ def define_single_android_build(
         dtb_list, dtbo_list, custom_dtbo_img_list = define_qcom_dtbs(
             stem = stem,
             target = dtb_target,
-            board_config = config_fragment,
             defconfig = "//common:arch/arm64/configs/gki_defconfig",
             cmdline = build_img_opts.kernel_vendor_cmdline_extras if build_img_opts else [""],
         )

@@ -34,13 +34,11 @@ def define_qcom_dtbs(
         stem,
         target,
         defconfig,
-        board_config = {},
         cmdline = [""]):
     """Build a the dtbs for a target/variant.
 
     Args:
         stem: The name of the rule
-        board_config: Board selection from the kernel configuration.
         target: Configuration to use to build the DTBs
         defconfig: defconfig for the kernel_build.
 
@@ -66,9 +64,6 @@ def define_qcom_dtbs(
 
     dtb_list = get_dtb_list(target)
     dtbo_list = get_dtbo_list(target)
-    if target == "waipio" and board_config.get("CONFIG_MACH_XIAOMI_MARBLE") == "y":
-        dtb_list = ["ukee.dtb"]
-        dtbo_list = ["marble-sm7475-pm8008-overlay.dtbo"]
     custom_dtbo_img_list = get_custom_dtbo_img_list(target)
 
     kernel_build(
