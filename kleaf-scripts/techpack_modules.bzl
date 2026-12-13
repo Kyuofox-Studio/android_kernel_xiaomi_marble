@@ -6,10 +6,11 @@ def get_techpack_modules(target_variant):
 
     modules = []
     for option, module in [
+        ("CONFIG_QTS_ENABLE", "qts"),
         ("CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE", "xiaomi_touch"),
         ("CONFIG_TOUCHSCREEN_GOODIX_BRL", "goodix_core"),
     ]:
-        if waipio_module_config.get(option) == "m":
+        if waipio_module_config.get(option) in ["m", "y"]:
             modules.append("//vendor/qcom/sm8450-modules/qcom/opensource/touch-drivers:{}_{}".format(target_variant, module))
 
     modules += [
