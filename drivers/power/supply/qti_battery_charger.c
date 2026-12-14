@@ -72,6 +72,7 @@
 #define DEFAULT_RESTRICT_FCC_UA		1000000
 #define XM_PROP_MAX		217
 #define BATTERY_DIGEST_LEN	32
+#define FG_FIRST_DIGEST_MS	2400
 #define BATTERY_SS_AUTH_DATA_LEN		4
 
 enum usb_connector_type {
@@ -117,6 +118,7 @@ enum xm_property_id {
 	XM_PROP_PD_VERIFED = 21,
 	XM_PROP_PDO2 = 22,
 	XM_PROP_UVDM_STATE = 23,
+	XM_PROP_CHG_DEBUG = 78,
 	XM_PROP_INPUT_SUSPEND = 39,
 };
 
@@ -239,6 +241,19 @@ struct battery_charger_resp_msg {
 	u32			property_id;
 	u32			value;
 	u32			ret_code;
+};
+
+enum xm_chg_debug_type {
+	CHG_WLS_DEBUG,
+	CHG_ADSP_LOG,
+	CHG_BATT_SN_CODE,
+};
+
+struct chg_debug_msg {
+	struct pmic_glink_hdr hdr;
+	u32 property_id;
+	u8 type;
+	char data[200];
 };
 
 struct xm_verify_digest_resp_msg {
@@ -414,6 +429,12 @@ struct battery_chg_dev {
 	bool				initialized;
 	bool				notify_en;
 	bool				error_prop;
+	u32				pending_xm_set;
+	u32				pending_batt_get;
+	u32				pending_digest;
+	struct mutex			digest_lock;
+	unsigned long			digest_ready;
+	bool				digest_started;
 	bool				micro_usb;
 	bool				slave_fg_verify_flag;
 	const struct battery_charger_config	*config;
@@ -541,6 +562,13 @@ static int battery_chg_fw_write(struct battery_chg_dev *bcdev, void *data,
 static int battery_chg_write(struct battery_chg_dev *bcdev, void *data,
 				int len, u32 wait_time)
 {
+	const struct pmic_glink_hdr *hdr = data;
+	const struct battery_charger_req_msg *req = data;
+	bool batt_get = bcdev->config->legacy_abi &&
+		hdr->opcode == BC_BATTERY_STATUS_GET && len == sizeof(*req);
+	bool digest = bcdev->config->legacy_abi &&
+		(hdr->opcode == BC_XM_STATUS_GET || hdr->opcode == BC_XM_STATUS_SET) &&
+		len == sizeof(struct xm_verify_digest_resp_msg);
 	int rc;
 
 	/*
@@ -552,25 +580,36 @@ static int battery_chg_write(struct battery_chg_dev *bcdev, void *data,
 	if (atomic_read(&bcdev->state) == PMIC_GLINK_STATE_DOWN) {
 		pr_debug("glink state is down\n");
 		up_read(&bcdev->state_sem);
-		return 0;
+		return digest ? -ENOTCONN : 0;
 	}
 	up_read(&bcdev->state_sem);
 
 	if (bcdev->debug_battery_detected && bcdev->block_tx) {
-		return 0;
+		return digest ? -ENOTCONN : 0;
 	}
 
 	mutex_lock(&bcdev->rw_lock);
 	reinit_completion(&bcdev->ack);
 	bcdev->error_prop = false;
+	if (bcdev->config->legacy_abi && hdr->opcode == BC_XM_STATUS_SET &&
+	    len == sizeof(struct xm_ss_auth_resp_msg))
+		WRITE_ONCE(bcdev->pending_xm_set,
+			   ((struct xm_ss_auth_resp_msg *)data)->property_id);
+
+	/* Zero means idle. STATUS itself has wire ID zero. */
+	if (batt_get)
+		WRITE_ONCE(bcdev->pending_batt_get, req->property_id + 1);
+	/* Authentication cannot use the cached result of a previous challenge. */
+	if (digest)
+		WRITE_ONCE(bcdev->pending_digest, hdr->opcode);
 	rc = pmic_glink_write(bcdev->client, data, len);
 	if (!rc) {
 		rc = wait_for_completion_timeout(&bcdev->ack,
 					msecs_to_jiffies(wait_time));
 		if (!rc) {
 			pr_err("Error, timed out sending message\n");
-			mutex_unlock(&bcdev->rw_lock);
-			return -ETIMEDOUT;
+			rc = -ETIMEDOUT;
+			goto out;
 		}
 		rc = 0;
 
@@ -587,6 +626,15 @@ static int battery_chg_write(struct battery_chg_dev *bcdev, void *data,
 			rc = -ENODATA;
 		}
 	}
+out:
+	if (batt_get)
+		WRITE_ONCE(bcdev->pending_batt_get, 0);
+	if (digest) {
+		if (!rc && READ_ONCE(bcdev->pending_digest))
+			rc = -ENODATA;
+		WRITE_ONCE(bcdev->pending_digest, 0);
+	}
+	WRITE_ONCE(bcdev->pending_xm_set, 0);
 	mutex_unlock(&bcdev->rw_lock);
 
 	return rc;
@@ -973,10 +1021,31 @@ static void handle_message(struct battery_chg_dev *bcdev, void *data,
 	struct wireless_fw_update_status *fw_update_msg;
 	struct wireless_fw_get_version_resp *fw_ver_msg;
 	struct xm_verify_digest_resp_msg *digest_msg = data;
+	const struct chg_debug_msg *debug_msg = data;
+	u32 pending = READ_ONCE(bcdev->pending_digest);
 	struct xm_ss_auth_resp_msg *ss_auth_msg = data;
 	struct psy_state *pst;
 	bool ack_set = false;
 	int id;
+
+	if (pending) {
+		if (resp_msg->hdr.opcode != pending ||
+		    len < sizeof(*resp_msg) || resp_msg->property_id != XM_PROP_VERIFY_DIGEST)
+			return;
+		if (len == sizeof(*digest_msg)) {
+			if (resp_msg->hdr.opcode == BC_XM_STATUS_GET)
+				memcpy(bcdev->digest, digest_msg->digest, sizeof(bcdev->digest));
+		} else if (len == sizeof(*resp_msg)) {
+			if (!validate_message(bcdev, resp_msg, len) ||
+			    resp_msg->hdr.opcode == BC_XM_STATUS_GET)
+				bcdev->error_prop = true;
+		} else {
+			return;
+		}
+		WRITE_ONCE(bcdev->pending_digest, 0);
+		complete(&bcdev->ack);
+		return;
+	}
 
 	switch (resp_msg->hdr.opcode) {
 	case BC_BATTERY_INFORMATION_GET:
@@ -1005,6 +1074,19 @@ static void handle_message(struct battery_chg_dev *bcdev, void *data,
 		id = battery_property_from_wire(bcdev, resp_msg->property_id);
 		if (id < 0)
 			break;
+		if (bcdev->config->legacy_abi) {
+			u32 expected = READ_ONCE(bcdev->pending_batt_get);
+			u32 old = pst->prop[id], val = resp_msg->value;
+
+			if (expected != resp_msg->property_id + 1)
+				pr_warn_ratelimited("battery GET pending=%d received=%u\n",
+						    (int)expected - 1, resp_msg->property_id);
+			if (old != val && (id == BATT_STATUS || id == BATT_CHG_FULL ||
+			    id == BATT_CHG_COUNTER || id == BATT_CAPACITY))
+				pr_info("battery GET wire=%u raw=%u->%u current_cache=%d\n",
+					resp_msg->property_id, old, val,
+					(int)pst->prop[BATT_CURR_NOW]);
+		}
 		pst->prop[id] = resp_msg->value;
 		ack_set = true;
 
@@ -1041,19 +1123,26 @@ static void handle_message(struct battery_chg_dev *bcdev, void *data,
 		}
 
 		break;
+	case BC_XM_STATUS_SET:
+		/* The firmware echoes the typed request instead of a scalar ACK. */
+		if (bcdev->config->legacy_abi &&
+		    len == sizeof(*ss_auth_msg) &&
+		    xm_property_is_ss_auth(ss_auth_msg->property_id)) {
+			ack_set = READ_ONCE(bcdev->pending_xm_set) == resp_msg->property_id;
+			break;
+		}
+		ack_set = validate_message(bcdev, data, len);
+		break;
 	case BC_XM_STATUS_GET:
 		pst = &bcdev->xm_psy;
 		if (!pst->prop)
 			break;
 
-		if (len == sizeof(*digest_msg) &&
-		    digest_msg->property_id == XM_PROP_VERIFY_DIGEST) {
-			digest_msg = data;
-			memcpy(bcdev->digest, digest_msg->digest,
-			       sizeof(bcdev->digest));
-			ack_set = true;
+		/* Unsolicited ADSP logs must not complete a pending request. */
+		if (len == sizeof(*debug_msg) &&
+		    debug_msg->property_id == XM_PROP_CHG_DEBUG &&
+		    debug_msg->type == CHG_ADSP_LOG)
 			break;
-		}
 
 		if (len == sizeof(*ss_auth_msg) &&
 		    xm_property_is_ss_auth(ss_auth_msg->property_id)) {
@@ -1080,7 +1169,6 @@ static void handle_message(struct battery_chg_dev *bcdev, void *data,
 	case BC_BATTERY_STATUS_SET:
 	case BC_USB_STATUS_SET(USB_1_PORT_ID):
 	case BC_WLS_STATUS_SET:
-	case BC_XM_STATUS_SET:
 		if (validate_message(bcdev, data, len))
 			ack_set = true;
 
@@ -1929,6 +2017,19 @@ static int battery_psy_get_prop(struct power_supply *psy,
 		if (IS_ENABLED(CONFIG_QTI_PMIC_GLINK_CLIENT_DEBUG) &&
 		   (bcdev->fake_soc >= 0 && bcdev->fake_soc <= 100))
 			pval->intval = bcdev->fake_soc;
+		break;
+	case POWER_SUPPLY_PROP_CHARGE_COUNTER:
+		/* Legacy firmware reports mAh, power_supply expects uAh. */
+		pval->intval = pst->prop[prop_id];
+		if (bcdev->config->legacy_abi &&
+		    check_mul_overflow(pval->intval, 1000, &pval->intval))
+			return -ERANGE;
+		break;
+	case POWER_SUPPLY_PROP_TIME_TO_FULL_AVG:
+		pval->intval = pst->prop[prop_id];
+		if (bcdev->config->legacy_abi)
+			pval->intval = pst->prop[prop_id] > U16_MAX / 60 ?
+				-1 : pst->prop[prop_id] * 60;
 		break;
 	case POWER_SUPPLY_PROP_TEMP:
 		pval->intval = DIV_ROUND_CLOSEST((int)pst->prop[prop_id], 10);
@@ -2899,11 +3000,20 @@ static ssize_t verify_digest_store(const struct class *c,
 	u8 digest[BATTERY_DIGEST_LEN];
 	int rc;
 
-	rc = parse_hex(buf, count, digest, sizeof(digest));
+	/* The legacy client may include a terminating NUL in its write. */
+	rc = parse_hex(buf, count == 2 * sizeof(digest) + 1 && !buf[count - 1] ?
+		       count - 1 : count, digest, sizeof(digest));
 	if (rc < 0)
 		return rc;
 
+	mutex_lock(&bcdev->digest_lock);
 	rc = write_verify_digest_prop_id(bcdev, digest);
+	/* The first write ACK precedes readiness of the fuel gauge result. */
+	if (!rc && !bcdev->digest_started) {
+		bcdev->digest_ready = jiffies + msecs_to_jiffies(FG_FIRST_DIGEST_MS);
+		bcdev->digest_started = true;
+	}
+	mutex_unlock(&bcdev->digest_lock);
 	if (rc < 0)
 		return rc;
 
@@ -2920,16 +3030,26 @@ static ssize_t verify_digest_show(const struct class *c,
 	int i;
 	size_t len = 0;
 
+	mutex_lock(&bcdev->digest_lock);
+	if (bcdev->digest_ready) {
+		long remaining = bcdev->digest_ready - jiffies;
+
+		if (remaining > 0 && remaining <= msecs_to_jiffies(FG_FIRST_DIGEST_MS))
+			msleep(jiffies_to_msecs(remaining));
+		bcdev->digest_ready = 0;
+	}
 	rc = read_verify_digest_property_id(bcdev);
-	if (rc < 0)
+	if (rc < 0) {
+		mutex_unlock(&bcdev->digest_lock);
 		return rc;
+	}
 
 	for (i = 0; i < BATTERY_DIGEST_LEN; i++)
 		len += scnprintf(buf + len, PAGE_SIZE - len, "%02x",
 				 bcdev->digest[i]);
-	len += scnprintf(buf + len, PAGE_SIZE - len, "\n");
-
-	return len;
+	mutex_unlock(&bcdev->digest_lock);
+	/* The legacy sysfs ABI includes the trailing NUL. */
+	return len + 1;
 }
 static CLASS_ATTR_RW(verify_digest);
 
@@ -3879,6 +3999,7 @@ static int battery_chg_probe(struct platform_device *pdev)
 	}
 
 	mutex_init(&bcdev->rw_lock);
+	mutex_init(&bcdev->digest_lock);
 	init_rwsem(&bcdev->state_sem);
 	init_completion(&bcdev->ack);
 	init_completion(&bcdev->fw_buf_ack);
