@@ -7100,7 +7100,8 @@ static int dwc3_msm_parse_params(struct platform_device *pdev, struct device_nod
 			"qcom,disable-xhci-runtime-pm");
 
 	ret = dwc3_msm_interconnect_vote_populate(mdwc);
-	dev_err(dev, "Using default bus votes ret:%d\n", ret);
+	if (ret)
+		dev_warn(dev, "Using default bus votes ret:%d\n", ret);
 
 	/* use default as nominal bus voting */
 	mdwc->default_bus_vote = BUS_VOTE_NOMINAL;
