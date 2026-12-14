@@ -191,8 +191,12 @@ static int pmic_glink_read_regs(struct pmic_glink_debug_dev *gd, u32 bus_id,
 	if (ret)
 		return ret;
 
-	if (gd->read_msg.byte_count != len)
+	if (gd->read_msg.byte_count != len) {
+		dev_err_ratelimited(gd->dev,
+			"SPMI bus %u SID %u reg %#x: expected %zu bytes, got %u\n",
+			bus_id, sid, addr, len, gd->read_msg.byte_count);
 		return -EINVAL;
+	}
 
 	memcpy(buf, gd->read_msg.data, len);
 
