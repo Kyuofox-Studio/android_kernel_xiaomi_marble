@@ -625,7 +625,27 @@ static int qcom_cpuss_sleep_stats_create_cl_residency_debugfs(struct qcom_target
 	return 0;
 }
 
-static int qcom_cpuss_read_lpm_and_residency_cfg_informaion(struct qcom_target_info *t_info)
+static int read_counter_config(struct qcom_target_info *info, phys_addr_t addr,
+			       u32 *value, bool *partial)
+{
+	int ret = qcom_scm_io_readl(addr, value);
+
+	if (!ret)
+		return 0;
+	if (ret != -EINVAL)
+		return dev_err_probe(&info->pdev->dev, ret,
+				     "SCM sleep counter read failed at %pa\n", &addr);
+
+	/* Firmware may expose residency independently of entry counts. */
+	if (!*partial)
+		dev_warn(&info->pdev->dev, "SCM rejected counter config at %pa (%d)\n",
+			 &addr, ret);
+	*partial = true;
+	*value = 0;
+	return 0;
+}
+
+static int read_counter_configs(struct qcom_target_info *t_info, bool *partial)
 {
 	u32 val;
 	u8 i, j;
@@ -639,9 +659,9 @@ static int qcom_cpuss_read_lpm_and_residency_cfg_informaion(struct qcom_target_i
 			continue;
 
 		addr = t_info->per_cpu_lpm_cfg[j];
-		ret = qcom_scm_io_readl(addr, &val);
+		ret = read_counter_config(t_info, addr, &val, partial);
 		if (ret)
-			return -EINVAL;
+			return ret;
 
 		ret = qcom_cpuss_sleep_stats_create_cpu_debugfs(t_info, i, val);
 		if (ret)
@@ -649,9 +669,9 @@ static int qcom_cpuss_read_lpm_and_residency_cfg_informaion(struct qcom_target_i
 
 		addr = t_info->apss_seq_mem_base;
 		addr += (t_info->offsets[APSS_CPU_LPM_RESIDENCY_CNTR_CFG_n] + OFFSET_4BYTES * i);
-		ret = qcom_scm_io_readl(addr, &val);
+		ret = read_counter_config(t_info, addr, &val, partial);
 		if (ret)
-			return -EINVAL;
+			return ret;
 
 		ret = qcom_cpuss_sleep_stats_create_cpu_residency_debugfs(t_info, i, val);
 		if (ret)
@@ -660,9 +680,9 @@ static int qcom_cpuss_read_lpm_and_residency_cfg_informaion(struct qcom_target_i
 
 	/* cluster lpm */
 	addr = t_info->l3_seq_lpm_cfg;
-	ret = qcom_scm_io_readl(addr, &val);
+	ret = read_counter_config(t_info, addr, &val, partial);
 	if (ret)
-		return -EINVAL;
+		return ret;
 
 	ret = qcom_cpuss_sleep_stats_create_cluster_debugfs(t_info, val);
 	if (ret)
@@ -670,9 +690,9 @@ static int qcom_cpuss_read_lpm_and_residency_cfg_informaion(struct qcom_target_i
 
 	/* cluster residency */
 	addr = t_info->apss_seq_mem_base + t_info->offsets[APSS_CL_LPM_RESIDENCY_CNTR_CFG];
-	ret = qcom_scm_io_readl(addr, &val);
+	ret = read_counter_config(t_info, addr, &val, partial);
 	if (ret)
-		return -EINVAL;
+		return ret;
 
 	ret = qcom_cpuss_sleep_stats_create_cl_residency_debugfs(t_info, val);
 
@@ -693,6 +713,7 @@ static int qcom_cpuss_sleep_stats_probe(struct platform_device *pdev)
 	struct qcom_target_info *t_info;
 	struct resource *res;
 	int cpu, pcpu;
+	bool partial = false;
 
 	t_info = devm_kzalloc(&pdev->dev, sizeof(struct qcom_target_info),
 			      GFP_KERNEL);
@@ -708,7 +729,10 @@ static int qcom_cpuss_sleep_stats_probe(struct platform_device *pdev)
 	for_each_possible_cpu(cpu) {
 		char reg_name[SEQ_LPM_STR_SZ] = {0};
 
-		smp_call_function_single(cpu, get_mpidr_cpu, &pcpu, true);
+		if (cpu >= MAX_POSSIBLE_CPUS ||
+		    smp_call_function_single(cpu, get_mpidr_cpu, &pcpu, true) ||
+		    pcpu < 0 || pcpu >= MAX_POSSIBLE_CPUS)
+			continue;
 		snprintf(reg_name, sizeof(reg_name), "seq_lpm_cntr_cfg_cpu%u",
 			 pcpu);
 		res = platform_get_resource_byname(pdev, IORESOURCE_MEM,
@@ -752,7 +776,9 @@ static int qcom_cpuss_sleep_stats_probe(struct platform_device *pdev)
 	 * Function to read cfgs register to know lpm stats per cpu/cluster and
 	 * create debugfs
 	 */
-	ret = qcom_cpuss_read_lpm_and_residency_cfg_informaion(t_info);
+	ret = read_counter_configs(t_info, &partial);
+	if (!ret && partial && list_empty(&t_info->complete_stats.node))
+		ret = dev_err_probe(&pdev->dev, -ENODATA, "No readable sleep counters\n");
 	if (ret) {
 		debugfs_remove_recursive(root_dir);
 		return ret;
@@ -762,10 +788,14 @@ static int qcom_cpuss_sleep_stats_probe(struct platform_device *pdev)
 				(void *) &t_info->complete_stats.node,
 				&qcom_cpuss_all_stats_fops);
 
-	/* Debugfs to reset all LPM and residency */
-	mutex_init(&t_info->stats_reset_lock);
-	debugfs_create_file("reset", 0220, root_dir, (void *) t_info,
-			    &qcom_cpuss_stats_reset_fops);
+	/* Reset touches every bank, including those rejected by firmware. */
+	if (!partial) {
+		mutex_init(&t_info->stats_reset_lock);
+		debugfs_create_file("reset", 0220, root_dir, t_info,
+				    &qcom_cpuss_stats_reset_fops);
+	} else {
+		dev_info(&pdev->dev, "Partial sleep statistics, reset disabled\n");
+	}
 
 	platform_set_drvdata(pdev, root_dir);
 
