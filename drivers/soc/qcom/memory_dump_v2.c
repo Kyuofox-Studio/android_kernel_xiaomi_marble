@@ -135,8 +135,9 @@ DEFINE_MUTEX(dump_mutex);
 static struct msm_memory_dump memdump;
 static int dynamic_memdump_enable;
 #if defined(CONFIG_DEEPSLEEP) || defined(CONFIG_HIBERNATION)
-static size_t total_size;
+static size_t resume_size;
 static phys_addr_t global_mini_phys_addr;
+static u32 resume_vmid;
 static u64 mem_dump_shm_bridge_handle;
 static bool mem_dump_shm_bridge_registered;
 #endif
@@ -1604,8 +1605,9 @@ static int mem_dump_alloc_with_rmem(struct platform_device *pdev,
 	}
 
 #if defined(CONFIG_DEEPSLEEP) || defined(CONFIG_HIBERNATION)
-	total_size = used_size;
+	resume_size = used_size;
 	global_mini_phys_addr = phys_addr;
+	resume_vmid = ns_vmids[0];
 #endif
 	md_entry.phys_addr = phys_addr;
 	md_entry.virt_addr = (u64)memdump_vaddr;
@@ -1632,11 +1634,11 @@ static int mem_dump_resume(struct platform_device *pdev)
 {
 	int ret;
 	u64 shm_bridge_handle = 0;
-	uint32_t ns_vmids[] = {VMID_HLOS};
+	uint32_t ns_vmids[] = {resume_vmid};
 	uint32_t ns_vm_perms[] = {PERM_READ | PERM_WRITE};
 
 	if (qtee_shmbridge_is_enabled() && !mem_dump_shm_bridge_registered) {
-		ret = qtee_shmbridge_register(global_mini_phys_addr, total_size,
+		ret = qtee_shmbridge_register(global_mini_phys_addr, resume_size,
 			ns_vmids, ns_vm_perms, 1, PERM_READ|PERM_WRITE,
 			&shm_bridge_handle);
 		if (ret)
@@ -1648,11 +1650,11 @@ static int mem_dump_resume(struct platform_device *pdev)
 		}
 	}
 
-	if (!is_memdump_imem_area_intact(pdev, total_size)) {
+	if (!is_memdump_imem_area_intact(pdev, resume_size)) {
 		ret = qcom_scm_assign_dump_table_region(1, global_mini_phys_addr,
-							total_size);
+							resume_size);
 		if (ret) {
-			ret = init_memdump_imem_area(total_size);
+			ret = init_memdump_imem_area(resume_size);
 			if (ret) {
 				dev_err(&pdev->dev,
 					"init memdump imem area failed, ret=%d\n", ret);
@@ -1692,7 +1694,8 @@ static int mem_dump_alloc_with_cma(struct platform_device *pdev,
 	void *dump_vaddr, *mini_dump_vaddr;
 	uint32_t ns_vmids[] = {VMID_HLOS};
 	uint32_t ns_vm_perms[] = {PERM_READ | PERM_WRITE};
-	u64 shm_bridge_handle;
+	u64 shm_bridge_handle = 0;
+	bool bridge_enabled = qtee_shmbridge_is_enabled();
 	int ret;
 
 	ret = of_reserved_mem_device_init_by_idx(dev, dev->of_node, 0);
@@ -1733,7 +1736,7 @@ static int mem_dump_alloc_with_cma(struct platform_device *pdev,
 		of_node_put(mem_buf_node);
 	}
 
-	if (qtee_shmbridge_is_enabled()) {
+	if (bridge_enabled) {
 		ret = qtee_shmbridge_register(phys_addr, total_size, ns_vmids,
 				ns_vm_perms, 1, PERM_READ|PERM_WRITE, &shm_bridge_handle);
 		if (ret) {
@@ -1745,7 +1748,7 @@ static int mem_dump_alloc_with_cma(struct platform_device *pdev,
 	ret = init_memory_dump(dump_vaddr, phys_addr);
 	if (ret) {
 		dev_err(&pdev->dev, "Memory Dump table set up is failed\n");
-		if (qtee_shmbridge_is_enabled())
+		if (bridge_enabled)
 			qtee_shmbridge_deregister(shm_bridge_handle);
 		return ret;
 	}
@@ -1754,12 +1757,20 @@ static int mem_dump_alloc_with_cma(struct platform_device *pdev,
 	if (ret) {
 		ret = init_memdump_imem_area(total_size);
 		if (ret) {
-			if (qtee_shmbridge_is_enabled())
+			if (bridge_enabled)
 				qtee_shmbridge_deregister(shm_bridge_handle);
 			return ret;
 		}
 	}
 
+#if defined(CONFIG_DEEPSLEEP) || defined(CONFIG_HIBERNATION)
+	/* Resume needs the entire CMA region, including both dump tables. */
+	resume_size = total_size;
+	global_mini_phys_addr = phys_addr;
+	resume_vmid = ns_vmids[0];
+	mem_dump_shm_bridge_handle = shm_bridge_handle;
+	mem_dump_shm_bridge_registered = bridge_enabled;
+#endif
 	mini_dump_vaddr = dump_vaddr;
 	mini_phys_addr = phys_addr;
 	dump_vaddr += (sizeof(struct msm_dump_table) * 2);
