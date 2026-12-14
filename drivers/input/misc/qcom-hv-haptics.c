@@ -998,10 +998,10 @@ static int haptics_write(struct haptics_chip *chip,
 static int haptics_masked_write(struct haptics_chip *chip,
 		u16 base, u8 offset, u8 mask, u8 val)
 {
-	int rc = 0;
+	int rc;
 	u16 addr = base + offset;
 
-	regmap_update_bits(chip->regmap, addr, mask, val);
+	rc = regmap_update_bits(chip->regmap, addr, mask, val);
 	if (rc < 0)
 		dev_err(chip->dev, "update addr %#x failed, rc=%d\n", addr, rc);
 
