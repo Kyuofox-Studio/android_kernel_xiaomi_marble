@@ -243,6 +243,8 @@ const struct qcom_spmi_pmic *qcom_pmic_get(struct device *dev)
 
 	sdev = to_spmi_device(dev->parent);
 	spmi = dev_get_drvdata(&sdev->dev);
+	if (!spmi)
+		return ERR_PTR(-ENODEV);
 
 	return &spmi->pmic;
 }
@@ -262,6 +264,23 @@ static const struct regmap_config spmi_regmap_can_sleep_config = {
 	.fast_io	= false,
 };
 
+static bool pmic_spmi_is_debug_endpoint(struct spmi_device *sdev)
+{
+	struct device_node *node = sdev->dev.of_node;
+	struct device_node *parent;
+	bool debug;
+
+	if (!of_device_is_compatible(node, "qcom,spmi-pmic") ||
+	    !of_property_read_bool(node, "qcom,can-sleep") ||
+	    of_get_child_count(node))
+		return false;
+
+	parent = of_get_parent(sdev->ctrl->dev.of_node);
+	debug = of_device_is_compatible(parent, "qcom,spmi-glink-debug");
+	of_node_put(parent);
+	return debug;
+}
+
 static int pmic_spmi_probe(struct spmi_device *sdev)
 {
 	struct device_node *root = sdev->dev.of_node;
@@ -276,6 +295,14 @@ static int pmic_spmi_probe(struct spmi_device *sdev)
 		regmap = devm_regmap_init_spmi_ext(sdev, &spmi_regmap_config);
 	if (IS_ERR(regmap))
 		return PTR_ERR(regmap);
+
+	/* Remote debug maps have no PMIC children or mandatory REVID block. */
+	if (pmic_spmi_is_debug_endpoint(sdev)) {
+		ret = devm_regmap_qti_debugfs_register(&sdev->dev, regmap);
+		if (!ret)
+			dev_info(&sdev->dev, "GLINK debug regmap ready\n");
+		return ret;
+	}
 
 	ctx = devm_kzalloc(&sdev->dev, sizeof(*ctx), GFP_KERNEL);
 	if (!ctx)
