@@ -891,6 +891,7 @@ struct haptics_chip {
 	bool				hpwr_vreg_enabled;
 	bool				is_hv_haptics;
 	bool				hboost_enabled;
+	bool				hboost_pbs_ack;
 	bool				visense_enabled;
 	bool				visense_hs_disabled;
 	bool				swr_play;
@@ -1946,6 +1947,7 @@ static bool is_swr_play_enabled(struct haptics_chip *chip)
 #define HBOOST_WAIT_READY_INTERVAL_US	200
 static int haptics_wait_hboost_ready(struct haptics_chip *chip)
 {
+	bool requested = false;
 	int i, rc;
 	u8 val;
 
@@ -1986,11 +1988,29 @@ static int haptics_wait_hboost_ready(struct haptics_chip *chip)
 		/* Check if HBoost is in standby (disabled) state */
 		rc = haptics_read(chip, chip->hbst_addr_base,
 				HAP_BOOST_VREG_EN_REG, &val, 1);
+		if (!rc && requested && (val & VREG_EN_BIT))
+			return 0;
 		if (!rc && !(val & VREG_EN_BIT)) {
 			rc = haptics_read(chip, chip->hbst_addr_base,
 					HAP_BOOST_STATUS4_REG, &val, 1);
-			if (!rc && !(val & BOOST_DTEST1_STATUS_BIT))
+			if (!rc && !(val & BOOST_DTEST1_STATUS_BIT) && !requested)
 				return 0;
+
+			/*
+			 * Marble keeps DTEST1 asserted even in standby. Request
+			 * the normal PBS vote and wait for VREG_EN to assert.
+			 */
+			if (!rc && chip->hboost_pbs_ack && !requested &&
+			    chip->hap_cfg_nvmem && chip->clamped_vmax_mv == MAX_HV_VMAX_MV) {
+				rc = haptics_read(chip, chip->hbst_addr_base,
+						HAP_BOOST_HW_CTRL_FOLLOW_REG, &val, 1);
+				if (!rc && (val & FOLLOW_HW_EN_BIT)) {
+					rc = haptics_boost_vreg_enable(chip, true);
+					if (rc < 0)
+						return rc;
+					requested = true;
+				}
+			}
 		}
 
 		dev_dbg(chip->dev, "hBoost is busy, wait %d\n", i);
@@ -4272,6 +4292,8 @@ static int haptics_config_wa(struct haptics_chip *chip)
 {
 	switch (chip->hw_type) {
 	case HAP520:
+		chip->hboost_pbs_ack = chip->hbst_revision == HAP_BOOST_V0P1 &&
+			of_property_read_bool(chip->dev->of_node, "xiaomi,hboost-pbs-ack");
 		chip->wa_flags |= TOGGLE_CAL_RC_CLK | SW_CTRL_HBST | SLEEP_CLK_32K_SCALE |
 			TOGGLE_EN_TO_FLUSH_FIFO | RECOVER_SWR_SLAVE;
 		break;
